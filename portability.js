@@ -1,0 +1,72 @@
+import { dateAt, daysBetween, minutes, timeString, findOpenSlots, validTimeZone, tripTimeZone } from './planner.js';
+
+// Offer up to three distinct gaps, with a 15-minute buffer to adjacent stops.
+export function availableSlots(activities, day, duration, excludeKey = '') { return findOpenSlots(activities,day,duration,{excludeKey}); }
+
+const encoder = new TextEncoder();
+function foldLine(line) {
+  let output = '', part = '', length = 0;
+  for (const char of line) {
+    const bytes = encoder.encode(char).length;
+    if (length + bytes > 75) { output += `${part}\r\n`; part = ' '; length = 1; }
+    part += char; length += bytes;
+  }
+  return output + part;
+}
+const calendarUid = value => Array.from(encoder.encode(value), byte => byte.toString(16).padStart(2,'0')).join('');
+const calendarEscape = value => String(value ?? '').replace(/\\/g,'\\\\').replace(/\r\n|\r|\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,');
+function calendarDate(date, mins) {
+  const offset = Math.floor(mins / 1440), normalized = mins % 1440;
+  return `${dateAt(date,offset).replaceAll('-','')}T${timeString(normalized).replace(':','')}00`;
+}
+export function calendarText(trip, now = new Date()) {
+  const stamp = now.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
+  const lines = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//TravelPilot//Trip itinerary//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH'];
+  for (const activity of trip.activities) {
+    const date = dateAt(trip.start,activity.day), start = minutes(activity.time);
+    const description = [activity.description,activity.backup ? `Backup: ${activity.backup}` : '', `Floating times; trip timezone: ${tripTimeZone(trip)}${trip.timeZone ? '' : ' (device)'}. Confirm availability and travel times.`].filter(Boolean).join('\n');
+    lines.push('BEGIN:VEVENT', `UID:${calendarUid(`${trip.destination}-${trip.start}-${activity.key}`)}@travelpilot.local`, `DTSTAMP:${stamp}`, `DTSTART:${calendarDate(date,start)}`, `DTEND:${calendarDate(date,start+activity.duration)}`, `SUMMARY:${calendarEscape(activity.name)}`, `LOCATION:${calendarEscape(activity.area || '')}`, `DESCRIPTION:${calendarEscape(description)}`, 'END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return `${lines.map(foldLine).join('\r\n')}\r\n`;
+}
+
+export function backupText(trip) { return JSON.stringify({format:'travelpilot-trip',version:1,trip},null,2); }
+
+// Treat imports as untrusted input and construct a bounded, known trip shape.
+export function parseBackup(text) {
+  const fail = () => { throw new Error('This is not a valid TravelPilot backup.'); };
+  let data;
+  try { data = JSON.parse(text); } catch { fail(); }
+  if (!data || data.format !== 'travelpilot-trip' || data.version !== 1 || !data.trip || typeof data.trip !== 'object' || Array.isArray(data.trip)) fail();
+  const source=data.trip;
+  const str=(v,max=160,empty=false)=>{if(typeof v!=='string'||v.length>max||(!empty&&!v.trim()))fail();return v;};
+  const number=(v,min,max,integer=false)=>{if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max||(integer&&!Number.isInteger(v)))fail();return v;};
+  const arr=(v,max)=>{if(!Array.isArray(v)||v.length>max)fail();return v;};
+  const date=v=>{str(v,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(v)){fail();}const parsed=new Date(`${v}T00:00:00Z`);if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==v)fail();return v;};
+  const start=date(source.start),end=date(source.end),count=daysBetween(start,end);
+  if(count<1||count>31)fail();
+  const itemKeys=new Set(), packKeys=new Set(), expenseKeys=new Set(), bookingKeys=new Set();
+  const key=(v,keys)=>{str(v,200);if(keys.has(v))fail();keys.add(v);return v;};
+  const activities=arr(source.activities,1000).map(a=>{
+    if(!a||typeof a!=='object'||Array.isArray(a))fail();
+    const time=str(a.time,5);if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time))fail();
+    const item={key:key(a.key,itemKeys),name:str(a.name,200,true),day:number(a.day,0,count-1,true),time,duration:number(a.duration,1,1440,true),cost:a.cost==null?null:number(a.cost,0,100000000),area:str(a.area ?? '',200,true),category:str(a.category ?? '',100,true),description:str(a.description ?? '',2000,true),backup:str(a.backup ?? '',2000,true)};
+    if(a.id!=null)item.id=str(a.id,200); else item.id=null;
+    if(a.custom!=null){if(typeof a.custom!=='boolean')fail();item.custom=a.custom;}
+    for(const field of ['x','y']) if(a[field]!=null)item[field]=number(a[field],-10000,10000);
+    for(const field of ['open','close']) if(a[field]!=null)item[field]=number(a[field],0,24);
+    if(a.image!=null){const image=str(a.image,2048);try{if(new URL(image).protocol!=='https:')fail();}catch{fail();}item.image=image;}
+    return item;
+  });
+  const packing=arr(source.packing ?? [],1000).map(item=>{if(!item||typeof item!=='object'||typeof item.done!=='boolean')fail();return {key:key(item.key,packKeys),name:str(item.name,200),done:item.done};});
+  const expenses=arr(source.expenses ?? [],1000).map(item=>{if(!item||typeof item!=='object')fail();return {key:key(item.key,expenseKeys),name:str(item.name,200),amount:number(item.amount,0,100000000),day:number(item.day,0,count-1,true)};});
+  const bookings=arr(source.bookings ?? [],1000).map(item=>{
+    if(!item||typeof item!=='object'||Array.isArray(item))fail();
+    const kind=str(item.kind,20),status=str(item.status,20),time=str(item.time ?? '',5,true);
+    if(!['transport','stay','activity','other'].includes(kind)||!['pending','confirmed','cancelled','resolved'].includes(status)||(time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)))fail();
+    return {key:key(item.key,bookingKeys),name:str(item.name,200),kind,status,day:number(item.day,0,count-1,true),time,reference:str(item.reference ?? '',100,true),notes:str(item.notes ?? '',500,true),activityKey:str(item.activityKey ?? '',200,true)};
+  });
+  const timeZone=str(source.timeZone ?? '',100,true);if(!validTimeZone(timeZone))fail();
+  return {destination:str(source.destination,200,true),timeZone,start,end,budget:number(source.budget,0,100000000),interests:arr(source.interests,30).map(v=>str(v,100)),hotel:str(source.hotel,200,true),hotelArea:str(source.hotelArea,200,true),hotelCost:number(source.hotelCost,0,100000000),transport:str(source.transport,200,true),transportCost:number(source.transportCost,0,100000000),travelers:number(source.travelers,1,20,true),activities,excluded:arr(source.excluded ?? [],1000).map(v=>str(v,200)),packing,expenses,bookings};
+}
