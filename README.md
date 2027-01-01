@@ -79,7 +79,15 @@ For an unavailable activity, open **Change plan** and choose **AI alternatives**
 
 <!-- coderabbit-ai-generated-section:v1:402e8238a39173d10a1509b352be65fa0953241b57218e7e87a927e67de16982 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:df91f5f239d330fe8618a76eeb63dc36a6ba6e0341b392a834a976d89b7ee80e -->
+
 Trip data is stored in the browser's local storage. Use **My trips** to create, open, or delete separate trips. Existing single-trip data stays available when you create another trip. Switching trips clears the current chat, AI access code, and in-memory forecast. Export a JSON backup from each trip to move or retain it; restoring a backup replaces only the current trip. Reload any older TravelPilot tabs before managing multiple trips.
+
+The trip banner looks up the destination name on Wikipedia to display a location photo. Image requests go to Wikimedia; the photo links to its attribution. A neutral background appears when a matching photo is unavailable.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Edit trip details or choose **Rebuild suggestions** to refresh suggestions around added and edited activities, which stay in place. The planner reserves their known costs, uses estimated travel times and opening hours, and reports suggestions that did not fit. Unknown costs remain excluded. An explicit rebuild can be undone until another change or reload. Use **Change plan** to remove an activity or replace it with its saved backup. Move or remove custom activities on affected days before shortening a trip.
 
