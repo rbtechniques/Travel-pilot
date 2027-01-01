@@ -46,3 +46,15 @@ body:before{content:'';position:fixed;inset:0;background:linear-gradient(115deg,
 .profile{width:100%;border:0;border-top:1px solid #ffffff14;background:transparent;text-align:left;color:inherit;cursor:pointer}.profile-copy{flex:1;min-width:0}.profile-copy strong,.profile-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top-avatar{border:0;cursor:pointer}.profile:hover,.top-avatar:hover{filter:brightness(1.2)}.profile-key{border-top:1px solid #ffffff24;margin-top:22px;padding-top:18px}.profile-key h3{font-size:14px;margin:0}.profile-key p{color:#a9b8ae;font-size:11px;line-height:1.6}.profile-key-ready{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:20px 0;color:#c8fbd5;font-size:12px}.timezone-help{display:block;font-size:10px;color:#a9b8ae;line-height:1.5;margin-top:6px}
 @media(max-width:900px){.profile>.profile-copy{display:none}}
 .stay-manage{display:inline-block;margin:8px 0 0;text-align:left;color:#c5f3cf}
+
+/* Spread the trip tools across the page, grouped by purpose. */
+.content-grid{align-items:start}
+.dashboard-sections{display:grid;gap:46px;margin-top:58px}
+.dashboard-group{min-width:0}
+.dashboard-group-heading{margin-bottom:18px}
+.dashboard-group-heading h2{font:800 23px/1.25 Manrope,sans-serif;letter-spacing:-.7px;color:#f1f5f2;margin:7px 0}
+.dashboard-group-heading p{font-size:12px;line-height:1.5;color:#aebbb3;margin:0}
+.dashboard-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.dashboard-cards>section{min-width:0}
+@media(max-width:900px){.right-column{display:block}.assistant-card{grid-row:auto}.dashboard-sections{margin-top:44px;gap:38px}}
+@media(max-width:700px){.dashboard-cards{grid-template-columns:minmax(0,1fr);gap:14px}.dashboard-group-heading h2{font-size:21px}.dashboard-sections{margin-top:36px;gap:34px}}
