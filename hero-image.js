@@ -8,7 +8,7 @@ export function createHeroImageController({getHero, fetchImpl=fetch}) {
     if(!photo || !credit || !image)return;
     photo.onload=()=>{photo.hidden=false;credit.hidden=false;if(source)source.hidden=!image.name;};
     photo.onerror=()=>{photo.hidden=true;credit.hidden=true;if(source)source.hidden=true;};
-    credit.href=image.credit;credit.textContent=image.name?`Photo by ${image.name}`:'Photo credits';
+    credit.href=image.credit;credit.textContent=image.name?`Photo by ${image.name}`:image.title?`Photo credits · ${image.title}`:'Photo credits';
     photo.src=image.url;
   }
 
@@ -20,7 +20,7 @@ export function createHeroImageController({getHero, fetchImpl=fetch}) {
     if(cache.has(identity)){apply(cache.get(identity));return;}
     if(request)return;
     const controller=new AbortController();request=controller;
-    const timeout=setTimeout(()=>controller.abort(),10000);
+    const timeout=setTimeout(()=>controller.abort(),source==='unsplash'?30000:10000);
     timeout.unref?.();
     const params=new URLSearchParams({action:'query',titles:name,redirects:'1',prop:'pageimages|coordinates',piprop:'thumbnail|name',pithumbsize:'1600',format:'json',origin:'*'});
     (async()=>{
@@ -30,7 +30,13 @@ export function createHeroImageController({getHero, fetchImpl=fetch}) {
         if(!response.ok)throw new Error('Image lookup failed');
         const data=await response.json();
         if(source==='unsplash') {
-          if(data.image) {const url=new URL(data.image.url), credit=new URL(data.image.credit);if(url.protocol==='https:' && url.hostname==='images.unsplash.com' && credit.protocol==='https:' && credit.hostname==='unsplash.com' && typeof data.image.name==='string')image={url:url.href,credit:credit.href,name:data.image.name};}
+          if(data.image) {
+            const url=new URL(data.image.url), credit=new URL(data.image.credit);
+            if(url.protocol==='https:' && credit.protocol==='https:') {
+              if(url.hostname==='images.unsplash.com' && credit.hostname==='unsplash.com' && typeof data.image.name==='string')image={url:url.href,credit:credit.href,name:data.image.name};
+              else if(['thumb.wikimedia.org','upload.wikimedia.org'].includes(url.hostname) && credit.hostname==='en.wikipedia.org' && credit.pathname.startsWith('/wiki/File:') && typeof data.image.title==='string')image={url:url.href,credit:credit.href,title:data.image.title};
+            }
+          }
         } else {
         const page=Object.values(data.query?.pages || {})[0];
         const url=new URL(page?.thumbnail?.source);
@@ -41,7 +47,7 @@ export function createHeroImageController({getHero, fetchImpl=fetch}) {
       } catch { failed=true; }
       finally {clearTimeout(timeout);}
       if(request!==controller || current!==identity)return;
-      request=null;if(image || source==='wikipedia')cache.set(identity,image);else {const status=getHero()?.querySelector('.hero-status');if(status)status.textContent=failed?'Could not load a photo. Check your Unsplash key by signing in again.':'No destination photo found.';}apply(image);
+      request=null;if(image || source==='wikipedia')cache.set(identity,image);else {const status=getHero()?.querySelector('.hero-status');if(status)status.textContent=failed?'Could not load a photo. Check your provider key by signing in again.':'No destination photo found.';}apply(image);
     })();
   }
   update.reset=()=>{request?.abort();request=null;current='';cache.clear();};

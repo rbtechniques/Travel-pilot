@@ -93,7 +93,15 @@ The trip banner looks up the destination name on Wikipedia when signed out. Imag
 
 ### Accounts and destination photos
 
-Use **Log in / Sign up** to create an email and password account or log in. Both forms request an [Unsplash API access key](https://unsplash.com/developers); the server uses it to search for the current destination and shows the photographer attribution. Obtain an access key for your own Unsplash application. If the key is rejected or the service is unavailable, sign out and log in again with a valid key. The Unsplash key is kept in server memory for the eight-hour session and is discarded on logout, expiry, or server restart; enter it again when logging in. Passwords are stored as salted scrypt hashes in `~/.travelpilot/accounts` (override with `TRAVELPILOT_ACCOUNT_DIR`). Back up that directory to preserve accounts. Sessions are local to one server process; this simple file store is intended for a single server instance. Use HTTPS for remote deployment and set `NODE_ENV=production` or `TRAVELPILOT_SECURE_COOKIES=1` to require secure session cookies. Accounts do not sync or isolate trips: trip and profile data still belong to the browser on this device. Email verification and password recovery are not provided.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:7e3175ba86ded14cc224ef8694b78b623cd4a3cf923541223f68f384d73c2841 -->
+
+Use **Log in / Sign up** to create an email and password account or log in. Choose OpenAI, Claude (Anthropic), or Gemini and enter that provider's API key. The app sends the destination to the selected AI to identify its Wikipedia article, then looks up an attributed photo on Wikimedia. AI can select an incorrect article; verify the title in the photo credit. AI requests may incur provider charges. Unsplash remains available as a provider for existing access keys and searches Unsplash directly.
+
+The API key stays in server memory for the eight-hour session and is discarded on logout, expiry, or server restart; enter it again when logging in. Passwords are stored as salted scrypt hashes in `~/.travelpilot/accounts` (override with `TRAVELPILOT_ACCOUNT_DIR`). Back up that directory to preserve accounts. Sessions are local to one server process; this simple file store is intended for a single server instance. Use HTTPS for remote deployment and set `NODE_ENV=production` or `TRAVELPILOT_SECURE_COOKIES=1` to require secure session cookies. Accounts do not sync or isolate trips: trip and profile data still belong to the browser on this device. Email verification and password recovery are not provided.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

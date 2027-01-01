@@ -64,3 +64,11 @@ test('signed in banners use the image endpoint and discard cache on account chan
   update.reset();view=hero();update('Kyoto','unsplash');await tick();
   assert.equal(requests.length,2);
 });
+
+test('signed in AI lookup displays Wikimedia attribution',async()=>{
+  const view=hero();
+  const update=createHeroImageController({getHero:()=>view,fetchImpl:async()=>({ok:true,json:async()=>({image:{url:'https://upload.wikimedia.org/kyoto.jpg',credit:'https://en.wikipedia.org/wiki/File:Kyoto.jpg',title:'Kyoto'}})})});
+  update('Kyoto, Japan','unsplash');await tick();
+  assert.equal(view.photo.src,'https://upload.wikimedia.org/kyoto.jpg');
+  assert.equal(view.credit.textContent,'Photo credits · Kyoto');
+});

@@ -53,3 +53,38 @@ test('invalid input and provider errors are handled without leaking keys',async 
   response=await fetch(base+'/api/destination-image?destination=Paris',{headers:{Cookie:cookie}});
   assert.equal(response.status,502);assert.ok(!(await response.text()).includes('private-key'));
 });
+
+test('AI provider keys identify destinations before fetching Wikimedia photos',async t=>{
+  const directory=await mkdtemp(join(tmpdir(),'travelpilot-ai-images-'));t.after(()=>rm(directory,{recursive:true,force:true}));
+  const calls=[];
+  const mock=async(url,options)=>{
+    calls.push({url,options});
+    if(url.startsWith('https://en.wikipedia.org/'))return {ok:true,json:async()=>({query:{pages:{1:{title:'Kyoto',thumbnail:{source:'https://upload.wikimedia.org/kyoto.jpg'},pageimage:'Kyoto.jpg',coordinates:[{globe:'earth'}]}}}})};
+    if(url.startsWith('https://api.openai.com/'))return {ok:true,json:async()=>({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'{"title":"Kyoto"}'}]}]})};
+    if(url.startsWith('https://api.anthropic.com/'))return {ok:true,json:async()=>({stop_reason:'end_turn',content:[{type:'text',text:'```json\n{"title":"Kyoto"}\n```'}]})};
+    return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:'{"title":"Kyoto"}'}]}}]})};
+  };
+  const {server,base}=await start(directory,mock);t.after(()=>new Promise(resolve=>server.close(resolve)));
+  for(const [provider,key,endpoint,header] of [['openai','sk-abcdefghijklmnop1234','https://api.openai.com/','Authorization'],['anthropic','anthropic-test-key-12345','https://api.anthropic.com/','x-api-key'],['gemini','gemini-test-key-123456','https://generativelanguage.googleapis.com/','x-goog-api-key']]) {
+    const response=await post(base,'/api/account/signup',{email:provider+'@example.com',password:'long password',provider,apiKey:key});
+    assert.equal(response.status,200);const cookie=response.headers.get('set-cookie').split(';')[0];
+    const startIndex=calls.length;
+    const get=()=>fetch(base+'/api/destination-image?destination=Kyoto%2C%20Japan',{headers:{Cookie:cookie}});
+    const imageResponse=await get();assert.equal(imageResponse.status,200);const result=await imageResponse.json();
+    assert.equal(result.image.url,'https://upload.wikimedia.org/kyoto.jpg');assert.equal(result.image.title,'Kyoto');assert.ok(!JSON.stringify(result).includes(key));
+    assert.ok(calls[startIndex].url.startsWith(endpoint));assert.ok(calls[startIndex].options.headers[header].includes(key));
+    assert.equal(new URL(calls[startIndex+1].url).searchParams.get('titles'),'Kyoto');assert.ok(!JSON.stringify(calls[startIndex+1]).includes(key));
+    await get();assert.equal(calls.length,startIndex+2,'repeat image requests use the session cache');
+  }
+});
+
+test('AI image lookup rejects malformed answers and does not send their URLs anywhere',async t=>{
+  const directory=await mkdtemp(join(tmpdir(),'travelpilot-ai-bad-'));t.after(()=>rm(directory,{recursive:true,force:true}));
+  let calls=0;
+  const mock=async()=>{calls++;return {ok:true,json:async()=>({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'https://example.com/unsafe.jpg'}]}]})};};
+  const {server,base}=await start(directory,mock);t.after(()=>new Promise(resolve=>server.close(resolve)));
+  let response=await post(base,'/api/account/signup',{email:'test@example.com',password:'long password',provider:'openai',apiKey:'sk-abcdefghijklmnop1234'});
+  const cookie=response.headers.get('set-cookie').split(';')[0];
+  response=await fetch(base+'/api/destination-image?destination=Paris',{headers:{Cookie:cookie}});
+  assert.equal(response.status,502);assert.equal(calls,1);
+});
