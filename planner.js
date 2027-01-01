@@ -49,3 +49,32 @@ export function answerQuestion(question, trip, selectedDay=0) {
   if(q.includes('what')||q.includes('schedule')||q.includes('plan')||q.includes('morning')) return items.length?`For day ${day+1}: ${items.map(a=>`${a.time} ${a.name}`).join('; ')}.`:`There are no ${q.includes('morning')?'morning ':''}activities planned for that day yet.`;
   return 'I can help with your daily schedule, budget, nearby activities, conflicts, and cancellations. Try asking “What is planned for today?”';
 }
+
+// Assign transport to the first day and each night's lodging to its preceding day.
+export function dailyTotals(trip, day) {
+  const count = daysBetween(trip.start, trip.end);
+  if (day < 0 || day >= count) return { activities: 0, stay: 0, transport: 0, total: 0, unknown: 0 };
+  const items = trip.activities.filter(a => a.day === day);
+  const activities = items.reduce((sum, a) => sum + Number(a.cost || 0), 0);
+  const stay = day < count - 1 ? Number(trip.hotelCost || 0) : 0;
+  const transport = day === 0 ? Number(trip.transportCost || 0) : 0;
+  return { activities, stay, transport, total: activities + stay + transport, unknown: items.filter(a => a.cost == null).length };
+}
+
+export function itineraryText(trip) {
+  const count = daysBetween(trip.start, trip.end);
+  const lines = [`${trip.destination} | ${trip.start} – ${trip.end}`, `${trip.travelers} traveler(s)`, `Accommodation: ${trip.hotel} (${trip.hotelArea})`, `Transportation: ${trip.transport}`, `Estimated total: $${totals(trip).total} of $${trip.budget} budget`, ''];
+  for (let day = 0; day < count; day++) {
+    const daily = dailyTotals(trip, day);
+    lines.push(`DAY ${day + 1} — ${dateAt(trip.start, day)} | Estimated: $${daily.total}${daily.unknown ? ' + unknown costs' : ''}`);
+    const items = trip.activities.filter(a => a.day === day).sort((a, b) => minutes(a.time) - minutes(b.time));
+    if (!items.length) lines.push('  No activities planned');
+    for (const item of items) {
+      lines.push(`  ${item.time}  ${item.name} (${item.duration} min) — ${item.area || 'Location TBD'} — ${item.cost == null ? 'Cost TBD' : `$${item.cost}`}`);
+      if (item.backup) lines.push(`    Backup: ${item.backup}`);
+    }
+    lines.push('');
+  }
+  lines.push('Estimates in USD. Confirm availability, hours, and travel times before booking.');
+  return lines.join('\n');
+}
