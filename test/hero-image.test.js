@@ -53,3 +53,14 @@ test('missing and untrusted photos leave the neutral banner in place',async()=>{
   await tick();
   assert.equal(view.photo.src,undefined);
 });
+
+test('signed in banners use the image endpoint and discard cache on account change',async()=>{
+  let view=hero();const requests=[];
+  const update=createHeroImageController({getHero:()=>view,fetchImpl:async(url)=>{requests.push(url);return {ok:true,json:async()=>({image:{url:'https://images.unsplash.com/fixture',credit:'https://unsplash.com/@person',name:'A photographer'}})};}});
+  update('Kyoto','unsplash');await tick();
+  assert.equal(new URL(requests[0],'http://localhost').searchParams.get('destination'),'Kyoto');
+  assert.equal(view.photo.src,'https://images.unsplash.com/fixture');
+  assert.equal(view.credit.textContent,'Photo by A photographer');
+  update.reset();view=hero();update('Kyoto','unsplash');await tick();
+  assert.equal(requests.length,2);
+});
