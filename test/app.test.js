@@ -498,4 +498,34 @@ test('profile defaults persist independently and the OpenAI key stays in page me
   submit('profile-form',{name:'Other',homeCity:'',timeZone:'',interests:[],aiPreferences:''});
   assert.match(profileError.textContent,/another tab/);
   assert.notEqual(storage.get('travelpilot-profile-v1'),before);
+  const providerRequests=[];
+  globalThis.fetch=async(url,options)=>{providerRequests.push(options);return Response.json({answer:'A nearby gallery.'});};
+  click('profile');
+  submit('profile-key-form',{apiKey:'fixture-gemini-key-123456',provider:'gemini',model:'fixture-model'});
+  assert.match(card.innerHTML,/Gemini mode/);
+  await submit('chat-form',{question:'What is nearby?'});
+  assert.equal(providerRequests[0].headers['X-AI-Provider'],'gemini');
+  assert.equal(providerRequests[0].headers['X-AI-Model'],'fixture-model');
+  assert.ok([...storage.values()].every(value=>!value.includes('fixture-gemini-key')));
+});
+
+test('nightly stays can be edited, restored to default, and protected when trip dates change',async()=>{
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);initial.expenses=[{key:'dinner',name:'Dinner',day:1,amount:20}];
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),app={innerHTML:''},modal={innerHTML:''},error={textContent:''},handlers={};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'.form-error':error}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
+  await import('../app.js?nightly-stays');
+  const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
+  const submit=(id,values)=>handlers.submit({target:{id,values},preventDefault(){}});
+  click('[data-action]',{action:'manage-stays'});assert.match(modal.innerHTML,/Nightly stays/);
+  click('[data-stay-edit]',{stayEdit:'1'});assert.match(modal.innerHTML,/May 13/);
+  submit('stay-form',{date:'2027-05-13',name:'<Riverside>',area:'Baixa',cost:'90'});
+  assert.equal(JSON.parse(store.get('travelpilot-trip')).stays[0].cost,90);
+  assert.match(modal.innerHTML,/&lt;Riverside&gt;/);
+  const original=store.get('travelpilot-trip');
+  submit('trip-form',{start:'2027-05-14',end:initial.end,timeZone:'Europe/Lisbon'});
+  assert.match(error.textContent,/nightly stays/);assert.equal(store.get('travelpilot-trip'),original);
+  click('[data-stay-reset]',{stayReset:'1'});
+  assert.deepEqual(JSON.parse(store.get('travelpilot-trip')).stays,[]);
 });

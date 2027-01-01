@@ -70,7 +70,7 @@ export function planItinerary(trip) {
   const fixedIds=new Set(fixed.map(a=>a.id || /^\d+-(.+)$/.exec(a.key)?.[1]).filter(Boolean));
   const source=(lisbon?catalog:generic).filter(a=>!trip.excluded?.includes(a.id) && !fixedIds.has(a.id));
   const preferred=[...source].sort((a,b)=>Number(trip.interests.includes(b.category))-Number(trip.interests.includes(a.category)) || (a.x ?? 0)-(b.x ?? 0));
-  let remaining=Math.max(0,Number(trip.budget)-Math.max(0,count-1)*Number(trip.hotelCost)-Number(trip.transportCost)-fixed.reduce((sum,a)=>sum+Number(a.cost||0),0));
+  let remaining=Math.max(0,Number(trip.budget)-totals(trip).stay-Number(trip.transportCost)-fixed.reduce((sum,a)=>sum+Number(a.cost||0),0));
   const groups=Array.from({length:count},(_,day)=>fixed.filter(a=>a.day===day));
   const suggestions=[],unplanned=[];
   for(const item of preferred) {
@@ -99,7 +99,13 @@ export function planItinerary(trip) {
 export function buildItinerary(trip) { return planItinerary(trip).suggestions; }
 
 export function conflicts(activities) { const found=[]; for(let i=0;i<activities.length;i++) for(let j=i+1;j<activities.length;j++){const a=activities[i],b=activities[j]; if(a.day!==b.day) continue; const [first,second]=minutes(a.time)<=minutes(b.time)?[a,b]:[b,a]; if(minutes(first.time)+first.duration+travelMinutes(first,second)>minutes(second.time)) found.push([first,second]); } return found; }
-export function totals(trip) { const count=daysBetween(trip.start,trip.end); const activities=trip.activities.reduce((sum,a)=>sum+Number(a.cost||0),0); const stay=Math.max(0,count-1)*Number(trip.hotelCost||0); const transport=Number(trip.transportCost||0); return {activities,stay,transport,total:activities+stay+transport}; }
+export function stayForNight(trip, day) {
+  const count=daysBetween(trip.start,trip.end);
+  if(!Number.isInteger(day) || day<0 || day>=count-1)return null;
+  const date=dateAt(trip.start,day);
+  return (trip.stays || []).find(stay=>stay.date===date) || {date,name:trip.hotel,area:trip.hotelArea,cost:Number(trip.hotelCost||0)};
+}
+export function totals(trip) { const count=daysBetween(trip.start,trip.end); const activities=trip.activities.reduce((sum,a)=>sum+Number(a.cost||0),0); const stay=Array.from({length:Math.max(0,count-1)},(_,day)=>stayForNight(trip,day).cost).reduce((sum,cost)=>sum+Number(cost),0); const transport=Number(trip.transportCost||0); return {activities,stay,transport,total:activities+stay+transport}; }
 export function answerQuestion(question, trip, selectedDay=0, now=new Date()) {
   const q=question.toLowerCase(), count=daysBetween(trip.start,trip.end), zone=tripTimeZone(trip);
   if(q.includes('cancel')) {const cancelled=bookingAlerts(trip);return cancelled.length?`Cancelled bookings needing review: ${cancelled.map(b=>b.name).join(', ')}. Review each booking to adjust any linked activity or travel details, then mark it resolved.`:'Use Change plan to replace or remove an unavailable activity. Mark a booking as cancelled in the booking hub to review its impact.';}
@@ -107,13 +113,17 @@ export function answerQuestion(question, trip, selectedDay=0, now=new Date()) {
   if(q.includes('delay')) return 'Use “Delay” on an activity to preview changes to later stops, then apply them if the revised times work.';
   if(q.includes('spent') || q.includes('actual spending')) return `You have recorded $${expenseTotal(trip)} in actual spending against your $${trip.budget} budget. This is tracked separately from estimated costs.`;
   if((q.includes('budget')||q.includes('cost')||q.includes('spend')) && !q.includes('fit')) {const t=totals(trip); return `Your estimated trip total is $${t.total} of your $${trip.budget} budget, including $${t.stay} for accommodation, $${t.transport} for transportation, and $${t.activities} for activities.`;}
-  if((q.includes('hotel')||q.includes('close')||q.includes('near')) && !q.includes('fit')) {const near=trip.activities.filter(a=>a.area?.toLowerCase()===trip.hotelArea.toLowerCase()); return near.length?`Near ${trip.hotel} in ${trip.hotelArea}: ${near.map(a=>a.name).join(', ')}. Areas are approximate; check the route before leaving.`:`I don't have any activities tagged in ${trip.hotelArea}. Add an activity in that area to see it here.`;}
   let day=selectedDay;
   const namedDay=q.match(/\bday\s+(\d+)\b/), explicitDate=q.match(/\b(\d{4}-\d{2}-\d{2})\b/);
   if(namedDay) day=Number(namedDay[1])-1;
   else if(explicitDate) {const parsed=new Date(`${explicitDate[1]}T00:00:00Z`);if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==explicitDate[1])return 'Please use a valid date in YYYY-MM-DD format.';day=daysBetween(trip.start,explicitDate[1])-1;}
   else if(/\btomorrow\b/.test(q)||/\btoday\b/.test(q)) {const today=localDate(now,zone);day=daysBetween(trip.start,today)-1+(/\btomorrow\b/.test(q)?1:0);}
   if(day<0||day>=count) return `That date is outside your trip (${zone}). Select a trip day to explore its plans.`;
+  if((q.includes('hotel')||q.includes('close')||q.includes('near')) && !q.includes('fit')) {
+    const stay=stayForNight(trip,Math.min(day,count-2)) || {name:trip.hotel,area:trip.hotelArea};
+    const near=trip.activities.filter(a=>a.day===day && a.area?.toLowerCase()===stay.area.toLowerCase());
+    return near.length?`Near ${stay.name} in ${stay.area} on day ${day+1}: ${near.map(a=>a.name).join(', ')}. Areas are approximate; check the route before leaving.`:`I don't have any activities tagged in ${stay.area} on day ${day+1}.`;
+  }
   let items=trip.activities.filter(a=>a.day===day).sort((a,b)=>minutes(a.time)-minutes(b.time));
   const period=q.includes('morning')?[540,720]:q.includes('afternoon')?[720,1020]:q.includes('evening')?[1020,1200]:[540,1200];
   if(q.includes('fit')) {
@@ -145,7 +155,7 @@ export function dailyTotals(trip, day) {
   if (day < 0 || day >= count) return { activities: 0, stay: 0, transport: 0, total: 0, unknown: 0 };
   const items = trip.activities.filter(a => a.day === day);
   const activities = items.reduce((sum, a) => sum + Number(a.cost || 0), 0);
-  const stay = day < count - 1 ? Number(trip.hotelCost || 0) : 0;
+  const stay = day < count - 1 ? Number(stayForNight(trip,day).cost) : 0;
   const transport = day === 0 ? Number(trip.transportCost || 0) : 0;
   return { activities, stay, transport, total: activities + stay + transport, unknown: items.filter(a => a.cost == null).length };
 }
@@ -161,6 +171,8 @@ export function itineraryText(trip) {
   for (let day = 0; day < count; day++) {
     const daily = dailyTotals(trip, day);
     lines.push(`DAY ${day + 1} — ${dateAt(trip.start, day)} | Estimated: $${daily.total}${daily.unknown ? ' + unknown costs' : ''}`);
+    const stay=stayForNight(trip,day);
+    if(stay)lines.push(`  Stay: ${stay.name} (${stay.area}) — $${stay.cost} / night`);
     const items = trip.activities.filter(a => a.day === day).sort((a, b) => minutes(a.time) - minutes(b.time));
     if (!items.length) lines.push('  No activities planned');
     for (const item of items) {

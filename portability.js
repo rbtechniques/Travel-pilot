@@ -88,8 +88,16 @@ export function parseBackup(text) {
     if(!['transport','stay','activity','other'].includes(kind)||!['pending','confirmed','cancelled','resolved'].includes(status)||(time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)))fail();
     return {key:key(item.key,bookingKeys),name:str(item.name,200),kind,status,day:number(item.day,0,count-1,true),time,reference:str(item.reference ?? '',100,true),notes:str(item.notes ?? '',500,true),activityKey:str(item.activityKey ?? '',200,true)};
   });
+  const stayDates=new Set();
+  const stays=arr(source.stays ?? [],30).map(item=>{
+    if(!item || typeof item!=='object' || Array.isArray(item))fail();
+    const day=date(item.date);
+    if(day<start || day>=end || stayDates.has(day))fail();
+    stayDates.add(day);
+    return {date:day,name:str(item.name,80),area:str(item.area,80),cost:number(item.cost,0,100000000)};
+  });
   const timeZone=str(source.timeZone ?? '',100,true);if(!validTimeZone(timeZone))fail();
   let weatherLocation=null;
   if(source.weatherLocation!=null){const loc=source.weatherLocation;if(!validWeatherLocation(loc))fail();weatherLocation={name:loc.name,admin:loc.admin,country:loc.country,latitude:loc.latitude,longitude:loc.longitude,timeZone:loc.timeZone};}
-  return {destination:str(source.destination,200,true),timeZone,weatherLocation,start,end,budget:number(source.budget,0,100000000),interests:arr(source.interests,30).map(v=>str(v,100)),hotel:str(source.hotel,200,true),hotelArea:str(source.hotelArea,200,true),hotelCost:number(source.hotelCost,0,100000000),transport:str(source.transport,200,true),transportCost:number(source.transportCost,0,100000000),travelers:number(source.travelers,1,20,true),activities,excluded:arr(source.excluded ?? [],1000).map(v=>str(v,200)),packing,expenses,bookings,...(source.groupMembers==null?{}:{groupMembers}),...(source.groupPayments==null?{}:{groupPayments})};
+  return {destination:str(source.destination,200,true),timeZone,weatherLocation,start,end,budget:number(source.budget,0,100000000),interests:arr(source.interests,30).map(v=>str(v,100)),hotel:str(source.hotel,200,true),hotelArea:str(source.hotelArea,200,true),hotelCost:number(source.hotelCost,0,100000000),stays,transport:str(source.transport,200,true),transportCost:number(source.transportCost,0,100000000),travelers:number(source.travelers,1,20,true),activities,excluded:arr(source.excluded ?? [],1000).map(v=>str(v,200)),packing,expenses,bookings,...(source.groupMembers==null?{}:{groupMembers}),...(source.groupPayments==null?{}:{groupPayments})};
 }

@@ -134,3 +134,29 @@ test('a profile key works without server credentials and is not returned in erro
   assert.equal(failed.status,502);
   assert.doesNotMatch(await failed.text(),/fixture_profile_key/);
 });
+
+test('Anthropic and Gemini personal keys use fixed provider endpoints for chat and ideas',async t=>{
+  const seen=[];
+  const proposal={summary:'Suggestions',activities:[{date:'2027-05-12',time:'14:00',durationMinutes:60,estimatedCostUSD:null,name:'Gallery',area:'Baixa',description:'Explore',backup:'Cafe'}]};
+  const {base}=await withServer(t,{env:{},fetchImpl:async(url,options)=>{
+    const body=JSON.parse(options.body);seen.push({url,headers:options.headers,body});
+    const plan=Boolean(body.output_config || body.generationConfig?.responseMimeType);
+    const text=plan?JSON.stringify(proposal):'Explore the gallery.';
+    return url.includes('anthropic')?Response.json({stop_reason:'end_turn',content:[{type:'text',text}]}):Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text}]}}]});
+  }});
+  for(const provider of ['anthropic','gemini']){
+    const headers={'Content-Type':'application/json','X-AI-Provider':provider,'X-AI-API-Key':'fixture-provider-key-12345','X-AI-Model':'fixture-model'};
+    const chat=await fetch(base+'/api/assistant',{method:'POST',headers,body:JSON.stringify(payload)});
+    assert.deepEqual(await chat.json(),{answer:'Explore the gallery.'});
+    const plan=await fetch(base+'/api/assistant',{method:'POST',headers,body:JSON.stringify({mode:'plan',context})});
+    assert.equal((await plan.json()).proposal.activities[0].name,'Gallery');
+  }
+  assert.equal(seen[0].url,'https://api.anthropic.com/v1/messages');
+  assert.equal(seen[0].headers['x-api-key'],'fixture-provider-key-12345');
+  assert.equal(seen[1].body.output_config.format.type,'json_schema');
+  assert.equal(seen[2].url,'https://generativelanguage.googleapis.com/v1beta/models/fixture-model:generateContent');
+  assert.equal(seen[2].headers['x-goog-api-key'],'fixture-provider-key-12345');
+  assert.equal(seen[3].body.generationConfig.responseMimeType,'application/json');
+  const bad=await fetch(base+'/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','X-AI-Provider':'evil','X-AI-API-Key':'fixture-provider-key-12345'},body:JSON.stringify(payload)});
+  assert.equal(bad.status,400);assert.equal(seen.length,4);
+});

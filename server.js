@@ -37,11 +37,16 @@ export function createTravelServer({env=process.env,fetchImpl=fetch}={}) {
         res.setHeader('Allow','POST');
         return json(res,405,{error:'method_not_allowed'});
       }
-      const suppliedKey=req.headers['x-openai-api-key'];
-      if (suppliedKey !== undefined && (typeof suppliedKey !== 'string' || !/^sk-[A-Za-z0-9_-]{16,253}$/.test(suppliedKey))) return json(res,400,{error:'invalid_api_key'});
+      const genericKey=req.headers['x-ai-api-key'], legacyKey=req.headers['x-openai-api-key'];
+      if(genericKey!==undefined && legacyKey!==undefined)return json(res,400,{error:'invalid_request'});
+      const suppliedKey=genericKey ?? legacyKey, provider=genericKey===undefined?'openai':req.headers['x-ai-provider'];
+      if(suppliedKey!==undefined && (!['openai','anthropic','gemini'].includes(provider) || typeof suppliedKey!=='string' || !/^[!-~]{16,256}$/.test(suppliedKey) || (provider==='openai' && !/^sk-[A-Za-z0-9_-]{16,253}$/.test(suppliedKey)))) return json(res,400,{error:'invalid_api_key'});
+      const suppliedModel=req.headers['x-ai-model'];
+      if(suppliedModel!==undefined && (typeof suppliedModel!=='string' || !/^[A-Za-z0-9._:-]{1,100}$/.test(suppliedModel)))return json(res,400,{error:'invalid_model'});
       if (suppliedKey === undefined && !enabled) return json(res,503,{error:'ai_not_configured'});
       if (suppliedKey === undefined && !authorized(req.headers.authorization,secret)) return json(res,401,{error:'invalid_access_code'});
       const requestKey=suppliedKey || apiKey;
+      const requestModel=suppliedModel || (provider==='anthropic'?'claude-sonnet-4-5':provider==='gemini'?'gemini-2.5-flash':model);
       if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return json(res,415,{error:'expected_json'});
       if (Number(req.headers['content-length'])>bodyLimit) return json(res,413,{error:'request_too_large'});
 
@@ -71,7 +76,7 @@ export function createTravelServer({env=process.env,fetchImpl=fetch}={}) {
       inFlight++;
       recent.push(now);
       try {
-        const answer=await answerWithAI({input,apiKey:requestKey,model,fetchImpl,planning,alternatives});
+        const answer=await answerWithAI({input,apiKey:requestKey,model:requestModel,provider,fetchImpl,planning,alternatives});
         return json(res,200,planning?{proposal:answer}:{answer});
       } catch { return json(res,502,{error:'ai_unavailable'}); }
       finally { inFlight--; }

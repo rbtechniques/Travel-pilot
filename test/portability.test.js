@@ -66,3 +66,12 @@ test('backup preserves timezone and old backups default to device timezone',()=>
   old.trip.timeZone='Invalid/Timezone';
   assert.throws(()=>parseBackup(JSON.stringify(old)));
 });
+
+test('nightly stay overrides survive backups and reject duplicate or out-of-range dates',()=>{
+  const trip=sample();trip.stays=[{date:'2027-05-13',name:'Riverside',area:'Baixa',cost:90}];
+  assert.deepEqual(parseBackup(backupText(trip)).stays,trip.stays);
+  const data=JSON.parse(backupText(trip));data.trip.stays.push({...trip.stays[0]});
+  assert.throws(()=>parseBackup(JSON.stringify(data)));
+  data.trip.stays.pop();data.trip.stays[0].date=trip.end;
+  assert.throws(()=>parseBackup(JSON.stringify(data)));
+});

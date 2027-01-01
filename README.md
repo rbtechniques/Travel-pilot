@@ -29,7 +29,15 @@ Requires Node.js 18 or later. Run `npm start` and open `http://localhost:3000`. 
 
 The server sends the current question, up to six recent chat messages, and a reduced trip summary to the [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) with response storage disabled. Booking references, booking notes, individual expenses, and packing items are excluded from that summary. Keep sensitive details out of chat messages and planning preferences. The access code and chat stay in page memory. If the provider is unavailable, the app labels and shows a local answer.
 
-Alternatively, open **Profile** and enter your own OpenAI API key to enable AI. The key stays in page memory until cleared or the page reloads, and is sent to the TravelPilot server with AI requests; use HTTPS on remote servers. The key is never included in profile storage or trip backups. Switching trips turns AI off; use the profile key again to re-enable it. Profile name, home city, default timezone, interests, and AI idea preferences are stored separately on this device. The timezone and interests prefill new trips; check the timezone for each destination. AI idea preferences are editable before being sent to OpenAI.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:99c171689ea90e009832599316d28ac99b022ec5355a429638493e82e2e5b979 -->
+
+Alternatively, open **Profile** to choose OpenAI, Anthropic, or Gemini and enter your own API key. You can optionally enter a model available to your account; otherwise the server uses its configured OpenAI model, `claude-sonnet-4-5` for Anthropic, or `gemini-2.5-flash` for Gemini. Provider data policies apply. The key stays in page memory until cleared or the page reloads, and is sent to the TravelPilot server with AI requests; use HTTPS on remote servers. The key is never included in profile storage or trip backups. Switching trips turns AI off; use the profile key again to re-enable it. Profile name, home city, default timezone, interests, and AI idea preferences are stored separately on this device. The timezone and interests prefill new trips; check the timezone for each destination. AI idea preferences are editable before being sent to the selected provider.
+
+Under **Travel details → Manage nightly stays**, set a different place, area, and cost for each night. Other nights use the default accommodation from **Edit trip**. Nightly stays keep their dates when trip dates change; reset any nights outside the new range before shortening the trip. Daily estimates, total budgets, the itinerary export, AI summary, and trip backups include nightly stays. Record actual expenses separately in the spending log and choose the day for each expense.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

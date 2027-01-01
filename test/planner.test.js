@@ -163,3 +163,22 @@ test('assistant checks proposed durations and exact times with a travel buffer',
   assert.match(answerQuestion('Can I fit 90 minutes on 2027-05-14?',trip),/outside your trip/);
   assert.match(answerQuestion('Can I fit this activity on day 1?',trip),/duration/);
 });
+
+test('nightly stay overrides feed daily budgets, text exports, and nearby answers',async()=>{
+  const {dailyTotals,totals,itineraryText,answerQuestion}=await import('../planner.js');
+  const trip=structuredClone(defaultTrip);trip.activities=[{key:'a',name:'Local cafe',area:'Baixa',day:1,time:'10:00',duration:60,cost:10}];
+  trip.stays=[{date:'2027-05-13',name:'Riverside',area:'Baixa',cost:90}];
+  assert.equal(dailyTotals(trip,0).stay,145);assert.equal(dailyTotals(trip,1).stay,90);
+  assert.equal(totals(trip).stay,525);
+  assert.equal(Array.from({length:5},(_,day)=>dailyTotals(trip,day).total).reduce((a,b)=>a+b,0),totals(trip).total);
+  assert.match(itineraryText(trip),/Stay: Riverside \(Baixa\) — \$90/);
+  assert.match(answerQuestion('What is near my hotel on day 2?',trip,0),/Riverside.*Local cafe/);
+});
+
+test('rebuilding reserves the cost of custom nightly accommodation',async()=>{
+  const {planItinerary}=await import('../planner.js');
+  const trip={...structuredClone(defaultTrip),budget:100,hotelCost:0,transportCost:0,activities:[],stays:[{date:'2027-05-13',name:'Riverside',area:'Baixa',cost:100}]};
+  const report=planItinerary(trip);
+  assert.ok(report.suggestions.every(item=>!item.cost));
+  assert.ok(report.unplanned.some(item=>item.reason==='budget'));
+});

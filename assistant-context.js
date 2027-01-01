@@ -1,4 +1,4 @@
-import { dateAt, localDate, minutes, totals, tripTimeZone, expenseTotal } from './planner.js';
+import { dateAt, localDate, minutes, totals, tripTimeZone, expenseTotal, stayForNight, daysBetween } from './planner.js';
 
 // Share only the fields needed to answer questions about the plan.
 export function assistantContext(trip, selectedDay, now = new Date(), weather = null) {
@@ -17,6 +17,7 @@ export function assistantContext(trip, selectedDay, now = new Date(), weather = 
     travelers: trip.travelers,
     interests: trip.interests.slice(0,10).map(value=>clip(value)),
     accommodation: {name:clip(trip.hotel),area:clip(trip.hotelArea)},
+    nightlyStays: Array.from({length:Math.max(0,daysBetween(trip.start,trip.end)-1)},(_,day)=>stayForNight(trip,day)).map(stay=>({date:stay.date,name:clip(stay.name),area:clip(stay.area),estimatedCostUSD:stay.cost})),
     transportation: clip(trip.transport),
     budgetUSD: trip.budget,
     estimatedCostsUSD: totals(trip),
