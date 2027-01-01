@@ -536,3 +536,32 @@ test('nightly stays can be edited, restored to default, and protected when trip 
   click('[data-stay-reset]',{stayReset:'1'});
   assert.deepEqual(JSON.parse(store.get('travelpilot-trip')).stays,[]);
 });
+
+test('sidebar navigation tracks sections and mobile menu can be opened and closed',async t=>{
+  const previousWindow=globalThis.window;t.after(()=>{if(previousWindow===undefined)delete globalThis.window;else globalThis.window=previousWindow;});
+  const store=new Map(),handlers={},events={},app={innerHTML:''},modal={innerHTML:''};
+  const classes=()=>({values:new Set(),toggle(name,value){if(value)this.values.add(name);else this.values.delete(name);}});
+  const sidebar={classList:classes()},toggle={attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;}},close={focus(){this.focused=true;}},backdrop={hidden:true},main={inert:false};
+  const ids=['overview','itinerary','travel','bookings','budget','weather-panel','packing'];
+  const links=ids.map(id=>({dataset:{nav:id},classList:classes(),attributes:{},setAttribute(name,value){this.attributes[name]=value;},removeAttribute(name){delete this.attributes[name];}}));
+  const rects={itinerary:-350,travel:60,bookings:60,budget:500,'weather-panel':900,packing:900};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'#primary-sidebar':sidebar,'#sidebar-toggle':toggle,'#sidebar-close':close,'#sidebar-backdrop':backdrop,'#overview':main}[selector] || (Object.hasOwn(rects,selector.slice(1))?{getBoundingClientRect:()=>({top:rects[selector.slice(1)]})}:null)),querySelectorAll:()=>links,addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.window={location:{hash:''},innerWidth:400,scrollY:500,addEventListener:(type,handler)=>{events[type]=handler;},requestAnimationFrame:callback=>callback()};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
+  await import('../app.js?sidebar-navigation');
+  assert.match(app.innerHTML,/data-nav="overview"[^>]*aria-current="location"/);
+  const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
+  click('[data-action]',{action:'toggle-sidebar'});
+  assert.equal(toggle.attributes['aria-expanded'],'true');assert.equal(backdrop.hidden,false);assert.equal(main.inert,true);assert.equal(close.focused,true);
+  click('[data-nav]',{nav:'bookings'});
+  assert.equal(toggle.attributes['aria-expanded'],'false');assert.equal(main.inert,false);assert.equal(toggle.focused,true);assert.equal(links[3].attributes['aria-current'],'location');
+  events.scroll();
+  assert.equal(links[3].attributes['aria-current'],'location');
+  handlers.submit({target:{id:'packing-form',values:{item:'Passport'}},preventDefault(){}});
+  assert.match(app.innerHTML,/data-nav="bookings"[^>]*aria-current="location"/);
+  click('[data-action]',{action:'toggle-sidebar'});handlers.keydown({key:'Escape'});
+  assert.equal(backdrop.hidden,true);assert.equal(toggle.attributes['aria-expanded'],'false');
+  click('[data-action]',{action:'toggle-sidebar'});window.innerWidth=900;events.resize();
+  assert.equal(main.inert,false);assert.equal(toggle.attributes['aria-expanded'],'false');
+});
