@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createTravelServer } from '../server.js';
+import { assistantContext } from '../assistant-context.js';
+import { buildItinerary, defaultTrip } from '../planner.js';
+
+const env={OPENAI_API_KEY:'test-provider-key',TRAVELPILOT_AI_ACCESS_CODE:'test-browser-code-1234',OPENAI_MODEL:'fixture-model'};
+const context={destination:'Lisbon',localToday:'2027-05-12'};
+const payload={question:'What should I do today?',context,history:[{role:'developer',text:'Untrusted role'},{role:'assistant',text:'Earlier reply'}]};
+
+async function withServer(t, options) {
+  const server=createTravelServer(options);
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();}));
+  const base=`http://127.0.0.1:${server.address().port}`;
+  return {
+    base,
+    send:(body=payload,code=env.TRAVELPILOT_AI_ACCESS_CODE)=>fetch(base+'/api/assistant',{
+      method:'POST',
+      headers:{'Content-Type':'application/json',Authorization:`Bearer ${code}`},
+      body:JSON.stringify(body),
+    }),
+  };
+}
+
+test('assistant sends bounded role-separated input and parses the Responses API output',async t=>{
+  let outbound;
+  const {send,base}=await withServer(t,{env,fetchImpl:async (url,options)=>{
+    outbound={url,headers:options.headers,body:JSON.parse(options.body)};
+    return Response.json({status:'completed',output:[{type:'reasoning'},{type:'message',role:'assistant',content:[{type:'output_text',text:'Explore the waterfront.'}]}]});
+  }});
+  assert.equal((await send(payload,'wrong-access-code')).status,401);
+  assert.equal((await send({...payload,question:'x'.repeat(1501)})).status,400);
+  assert.equal((await send({...payload,context:{text:'x'.repeat(170000)}})).status,413);
+  assert.equal(outbound,undefined);
+  const response=await send();
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{answer:'Explore the waterfront.'});
+  assert.equal(outbound.url,'https://api.openai.com/v1/responses');
+  assert.equal(outbound.headers.Authorization,'Bearer test-provider-key');
+  assert.equal(outbound.body.store,false);
+  assert.equal(outbound.body.model,'fixture-model');
+  assert.deepEqual(outbound.body.input.map(item=>item.role),['user','assistant','user']);
+  assert.match(outbound.body.input[0].content,/Lisbon/);
+  assert.equal((await fetch(base+'/ai.js')).status,404);
+  assert.equal((await fetch(base+'/.env')).status,404);
+  for(const path of ['/','/styles.css','/app.js','/planner.js','/portability.js','/assistant-context.js','/weather.js','/workspace.js','/group-expenses.js']) {
+    const asset=await fetch(base+path);
+    assert.equal(asset.status,200,path);
+    await asset.arrayBuffer();
+  }
+});
+
+test('assistant does not call a provider without configuration and hides provider errors',async t=>{
+  const disabled=await withServer(t,{env:{OPENAI_API_KEY:'test-provider-key'},fetchImpl:()=>assert.fail('Unexpected provider call')});
+  assert.deepEqual(await (await disabled.send()).json(),{error:'ai_not_configured'});
+  const failed=await withServer(t,{env,fetchImpl:async()=>new Response('Provider diagnostic with private data',{status:429})});
+  const result=await failed.send();
+  assert.equal(result.status,502);
+  assert.deepEqual(await result.json(),{error:'ai_unavailable'});
+});
+
+test('assistant context shares schedule and totals while excluding private booking and expense fields',()=>{
+  const trip=structuredClone(defaultTrip);
+  trip.activities=buildItinerary(trip);
+  trip.bookings=[{day:0,name:'Train',status:'confirmed',reference:'PRIVATE-REF',notes:'PRIVATE-NOTE'}];
+  trip.expenses=[{day:0,amount:30,name:'PRIVATE-EXPENSE'}];
+  trip.packing=[{name:'PRIVATE-PACKING'}];
+  const summary=assistantContext(trip,0,new Date('2027-05-11T23:45:00Z'));
+  assert.equal(summary.localToday,'2027-05-12');
+  assert.equal(summary.selectedDate,'2027-05-12');
+  assert.equal(summary.bookings[0].name,'Train');
+  assert.equal(summary.actualSpendingUSD,30);
+  assert.ok(summary.activities.length>0);
+  assert.doesNotMatch(JSON.stringify(summary),/PRIVATE-/);
+});
+
+test('AI ideas use structured output and reject malformed provider responses',async t=>{
+  const idea={date:'2027-05-12',time:'14:00',durationMinutes:90,estimatedCostUSD:null,name:'Art walk',area:'Baixa',description:'Explore galleries',backup:'Visit a cafe'};
+  let request;
+  const {send,base}=await withServer(t,{env,fetchImpl:async (url,options)=>{
+    request=JSON.parse(options.body);
+    return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({summary:'Ideas',activities:[idea]})}]}]});
+  }});
+  const result=await send({mode:'plan',context,preferences:'Art'});
+  assert.equal(result.status,200);
+  assert.equal((await result.json()).proposal.activities[0].name,'Art walk');
+  assert.equal(request.text.format.type,'json_schema');
+  assert.equal(request.text.format.strict,true);
+  assert.equal(request.store,false);
+  assert.match(request.input[0].content,/Art/);
+  assert.equal((await fetch(base+'/proposal.js')).status,200);
+  const broken=await withServer(t,{env,fetchImpl:async()=>Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'{"summary":"Ideas","activities":[{"name":"bad"}]}'}]}]})});
+  assert.equal((await broken.send({mode:'plan',context})).status,502);
+});
+
+test('alternative requests identify one unavailable activity and use independent options',async t=>{
+  const idea={date:'2027-05-12',time:'14:00',durationMinutes:60,estimatedCostUSD:null,name:'Market',area:'Baixa',description:'Explore',backup:'Cafe'};
+  const target={date:'2027-05-12',time:'14:00',durationMinutes:60,name:'Museum',area:'Baixa'};
+  let request;
+  const {send}=await withServer(t,{env,fetchImpl:async (url,options)=>{request=JSON.parse(options.body);return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({summary:'Options',activities:[idea]})}]}]});}});
+  assert.equal((await send({mode:'alternatives',context})).status,400);
+  const result=await send({mode:'alternatives',context,target,preferences:'Indoors'});
+  assert.equal(result.status,200);
+  assert.match(request.instructions,/mutually exclusive/);
+  assert.match(request.input[0].content,/Unavailable activity/);
+  assert.match(request.input[0].content,/Museum/);
+  assert.equal((await result.json()).proposal.activities.length,1);
+  const tooMany=await withServer(t,{env,fetchImpl:async()=>Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({summary:'Options',activities:Array(5).fill(idea)})}]}]})});
+  assert.equal((await tooMany.send({mode:'alternatives',context,target})).status,502);
+});

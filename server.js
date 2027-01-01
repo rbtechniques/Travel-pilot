@@ -1,18 +1,92 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { timingSafeEqual } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { assistantInput, planInput, answerWithAI, DEFAULT_MODEL } from './ai.js';
 
-const root = process.cwd();
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json' };
-createServer(async (req, res) => {
-  try {
-    const pathname = new URL(req.url, 'http://localhost').pathname;
-    const file = pathname === '/' ? 'index.html' : pathname.slice(1);
-    if (file.includes('..') || file.startsWith('.')) throw new Error('Invalid path');
-    const body = await readFile(join(root, file));
-    res.writeHead(200, { 'Content-Type': types[extname(file)] || 'application/octet-stream' });
-    res.end(body);
-  } catch {
-    res.writeHead(404); res.end('Not found');
-  }
-}).listen(Number(process.env.PORT) || 3000, '0.0.0.0', () => console.log(`TravelPilot running on port ${process.env.PORT || 3000}`));
+const publicFiles = new Map([
+  ['/','text/html; charset=utf-8'],
+  ['/index.html','text/html; charset=utf-8'],
+  ['/styles.css','text/css; charset=utf-8'],
+  ...['app.js','planner.js','portability.js','assistant-context.js','proposal.js','weather.js','workspace.js','group-expenses.js'].map(name=>['/'+name,'text/javascript; charset=utf-8']),
+]);
+const bodyLimit = 160 * 1024;
+
+function json(res,status,body) {
+  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+  res.end(JSON.stringify(body));
+}
+function authorized(header, secret) {
+  if (typeof header !== 'string') return false;
+  const candidate = Buffer.from(header);
+  return candidate.length === secret.length && timingSafeEqual(candidate,secret);
+}
+
+export function createTravelServer({env=process.env,fetchImpl=fetch}={}) {
+  const apiKey=env.OPENAI_API_KEY?.trim(), accessCode=env.TRAVELPILOT_AI_ACCESS_CODE?.trim();
+  const secret=Buffer.from(`Bearer ${accessCode || ''}`);
+  const enabled=Boolean(apiKey && /^[!-~]{16,128}$/.test(accessCode || ''));
+  const model=env.OPENAI_MODEL?.trim() || DEFAULT_MODEL;
+  let inFlight=0, recent=[];
+  return createServer({requestTimeout:20000,headersTimeout:10000}, async (req,res) => {
+    let pathname;
+    try { pathname=new URL(req.url,'http://localhost').pathname; }
+    catch { return json(res,400,{error:'invalid_request'}); }
+    if (pathname === '/api/assistant') {
+      if (req.method !== 'POST') {
+        res.setHeader('Allow','POST');
+        return json(res,405,{error:'method_not_allowed'});
+      }
+      if (!enabled) return json(res,503,{error:'ai_not_configured'});
+      if (!authorized(req.headers.authorization,secret)) return json(res,401,{error:'invalid_access_code'});
+      if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return json(res,415,{error:'expected_json'});
+      if (Number(req.headers['content-length'])>bodyLimit) return json(res,413,{error:'request_too_large'});
+
+      let input, planning=false, alternatives=false;
+      try {
+        const chunks=[];
+        let size=0;
+        for await(const chunk of req.iterator({destroyOnReturn:false})) {
+          size+=chunk.length;
+          if (size>bodyLimit) {
+            res.setHeader('Connection','close');
+            return json(res,413,{error:'request_too_large'});
+          }
+          chunks.push(chunk);
+        }
+        const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if(body?.mode && !['plan','alternatives'].includes(body.mode))return json(res,400,{error:'invalid_request'});
+        alternatives=body?.mode==='alternatives';
+        planning=body?.mode==='plan' || alternatives;
+        input=planning?planInput(body):assistantInput(body);
+      } catch { return json(res,400,{error:'invalid_request'}); }
+      if (!input) return json(res,400,{error:'invalid_request'});
+
+      const now=Date.now();
+      recent=recent.filter(time=>time>now-60000);
+      if (inFlight>=2 || recent.length>=15) return json(res,429,{error:'rate_limited'});
+      inFlight++;
+      recent.push(now);
+      try {
+        const answer=await answerWithAI({input,apiKey,model,fetchImpl,planning,alternatives});
+        return json(res,200,planning?{proposal:answer}:{answer});
+      } catch { return json(res,502,{error:'ai_unavailable'}); }
+      finally { inFlight--; }
+    }
+    const contentType=publicFiles.get(pathname);
+    if (!contentType || !['GET','HEAD'].includes(req.method)) {
+      res.writeHead(404);res.end('Not found');return;
+    }
+    try {
+      const file=pathname === '/' ? 'index.html' : pathname.slice(1);
+      const body=await readFile(new URL(file,import.meta.url));
+      res.writeHead(200,{'Content-Type':contentType,'X-Content-Type-Options':'nosniff'});
+      res.end(req.method==='HEAD' ? undefined : body);
+    } catch { res.writeHead(404);res.end('Not found'); }
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const port=Number(process.env.PORT) || 3000;
+  createTravelServer().listen(port,'0.0.0.0',()=>console.log(`TravelPilot running on port ${port}`));
+}

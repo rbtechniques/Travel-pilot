@@ -6,7 +6,38 @@ A local trip planning dashboard for building and adjusting an itinerary.
 
 ## Run
 
-Requires Node.js 18 or later. Run `npm start` and open `http://localhost:3000`. Run `npm test` for the planner tests. No dependencies or API keys are required.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:48e39b9f5db28f3aa7e024488e4f08cdcbf073da6ce138b70d30451440fa47da -->
+
+Requires Node.js 18 or later. Run `npm start` and open `http://localhost:3000`. Run `npm test` for the planner and assistant tests. The default local mode needs no dependencies or API keys.
+
+### Enable OpenAI chat
+
+1. Set `OPENAI_API_KEY` in the server process environment.
+2. Set `TRAVELPILOT_AI_ACCESS_CODE` to a long, randomly generated private code (16–128 printable ASCII characters, no spaces). This code controls access to paid requests and is separate from the OpenAI key. Use HTTPS for a remote deployment.
+3. Optionally set `OPENAI_MODEL` to another Responses API model available to your project. The default is `gpt-6.1-terra`.
+4. Start or restart the server with `npm start`. Choose **Use AI** in the assistant and enter the TravelPilot access code.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:84bdb30c099e5f7b1daa92c36d3a1d2b607155111afc0c885a5492fae71402b5 -->
+
+The server sends the current question, up to six recent chat messages, and a reduced trip summary to the [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) with response storage disabled. Booking references, booking notes, individual expenses, and packing items are excluded from that summary. Keep sensitive details out of chat messages and planning preferences. The access code and chat stay in page memory. If the provider is unavailable, the app labels and shows a local answer.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6c0a8d1fe5a58b4cb2413aff40defd89782eea81144c1def827494dfc0a1fb18 -->
+
+With AI enabled, choose **AI ideas** to request up to 12 suggested activities. Review and select ideas before adding them; the app flags timing conflicts and estimated budget overruns. Existing activities and bookings remain in place.
+
+For an unavailable activity, open **Change plan** and choose **AI alternatives**. Review one replacement at a time against the remaining schedule and budget. Replacing an activity does not change or cancel any linked bookings; review those records manually. Saved backups keep the original time but require their location, availability, and cost to be confirmed. The model cannot verify live availability, hours, routes, or prices, so confirm those details before booking.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 
@@ -16,7 +47,15 @@ Requires Node.js 18 or later. Run `npm start` and open `http://localhost:3000`. 
 
 <!-- coderabbit-ai-generated-section:v1:e106b10a6c18e4d3b24a3afce85443b4ca164514498df4cfcfc1e436e7b2bea8 -->
 
-Trip data is stored in the browser's local storage. Edit trip details or choose **Rebuild suggestions** to refresh suggestions around added and edited activities, which stay in place. The planner reserves their known costs, uses estimated travel times and opening hours, and reports suggestions that did not fit. Unknown costs remain excluded. An explicit rebuild can be undone until another change or reload. Use **Change plan** to remove an activity or replace it with its saved backup. Move or remove custom activities on affected days before shortening a trip.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:402e8238a39173d10a1509b352be65fa0953241b57218e7e87a927e67de16982 -->
+
+Trip data is stored in the browser's local storage. Use **My trips** to create, open, or delete separate trips. Existing single-trip data stays available when you create another trip. Switching trips clears the current chat, AI access code, and in-memory forecast. Export a JSON backup from each trip to move or retain it; restoring a backup replaces only the current trip. Reload any older TravelPilot tabs before managing multiple trips.
+
+Edit trip details or choose **Rebuild suggestions** to refresh suggestions around added and edited activities, which stay in place. The planner reserves their known costs, uses estimated travel times and opening hours, and reports suggestions that did not fit. Unknown costs remain excluded. An explicit rebuild can be undone until another change or reload. Use **Change plan** to remove an activity or replace it with its saved backup. Move or remove custom activities on affected days before shortening a trip.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 
@@ -28,7 +67,15 @@ Trip data is stored in the browser's local storage. Edit trip details or choose 
 
 <!-- coderabbit-ai-generated-section:v1:dee6772d7a2ee891da4889fbc1770a1349af522f009f5e89505d6e3a48b95f11 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:3139667c9b45a7a653c45d23934871934e59168093cf4ec01de898ac25ef7085 -->
+
 The dashboard includes a packing checklist, a downloadable text itinerary, daily estimates, and a spending log. The daily estimate assigns accommodation to each night and transportation to the first day, so the daily amounts add up to the trip total. Unknown costs are excluded. Actual expenses are recorded separately and do not change estimated costs.
+
+In **Spending log → Split expenses**, add your travel companions and choose who paid and who shares each expense. You can edit an existing expense to add a split. Shares are equal, with any spare cents assigned in the order shown on the expense form. Suggested reimbursements net the group's balances; use **Record as paid** after paying outside TravelPilot. Reimbursements do not count toward trip spending. Splits, traveler names, and recorded reimbursements are included in the trip's JSON backup and excluded from the AI trip summary.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Use the booking hub to manually track transport, stays, and activities. Linking an activity keeps it in place during rebuilds. Cancelled bookings and missing or mismatched activity links appear as alerts; review the plan and mark cancellations resolved yourself. Bookings and their linked activities keep their calendar dates when the trip start changes. Booking details do not change budget estimates. The JSON backup includes booking references and notes; the text itinerary omits them.
 
@@ -56,6 +103,24 @@ The Lisbon itinerary uses a small built-in sample catalog. Other destinations ge
 
 <!-- coderabbit-ai-generated-section:v1:7f47b687bdbf5c5476fdccd4299b4fa25db221914a6303ee5e2e6f03c31dc58a -->
 
-The assistant answers a limited set of questions using local rules and the saved itinerary. Ask for a duration, day, and optionally a time to check a potential activity; checks use a 15-minute travel buffer and do not verify opening hours or actual routes. Set the trip timezone in Edit trip using an IANA name such as `Europe/Lisbon`. Today and tomorrow use that timezone; a blank value uses the device timezone. Changing the timezone keeps existing clock times as entered. Calendar exports remain floating local times, so check your calendar's timezone handling. The assistant does not call an AI model or monitor live bookings, weather, or disruptions. Changes must be entered by the traveler.
+The assistant answers a limited set of questions using local rules and the saved itinerary. Ask for a duration, day, and optionally a time to check a potential activity; checks use a 15-minute travel buffer and do not verify opening hours or actual routes. Set the trip timezone in Edit trip using an IANA name such as `Europe/Lisbon`. Today and tomorrow use that timezone; a blank value uses the device timezone. Changing the timezone keeps existing clock times as entered. Calendar exports remain floating local times, so check your calendar's timezone handling. <!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1344cfabbf4a1298425e15f13840841528ee7ba5d5518223f8ce06f7057bcbca -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:972f735e42005f925af2dc46c26419dafa58c07e6fc11b78d00e1a4ca1cfc898 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b1c1ee3eae120d1c8861e5637794ce197cd50cde557f78697492576fb8fb7f92 -->
+
+Booking and disruption status must be entered by the traveler. The optional **Trip forecast** uses [Open-Meteo](https://open-meteo.com/) location search and daily forecasts. Searching sends the entered place name to Open-Meteo; choosing a result sends its coordinates. Forecasts cover up to 16 days, are shown only where they overlap trip dates, and expire after 30 minutes. A fresh forecast is included in the AI trip summary. Changing the destination clears the selected forecast location. Forecasts are estimates, not live observations; check conditions and routes before travel. The free Open-Meteo endpoints used here are for non-commercial use; see its [terms](https://open-meteo.com/en/terms) for commercial use.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->

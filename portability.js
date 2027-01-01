@@ -1,3 +1,5 @@
+import { GROUP_LIMIT, PAYMENT_LIMIT, MAX_EXPENSE_USD, MAX_GROUP_CENTS, validSplit } from './group-expenses.js';
+import { validWeatherLocation } from './weather.js';
 import { dateAt, daysBetween, minutes, timeString, findOpenSlots, validTimeZone, tripTimeZone } from './planner.js';
 
 // Offer up to three distinct gaps, with a 15-minute buffer to adjacent stops.
@@ -60,7 +62,26 @@ export function parseBackup(text) {
     return item;
   });
   const packing=arr(source.packing ?? [],1000).map(item=>{if(!item||typeof item!=='object'||typeof item.done!=='boolean')fail();return {key:key(item.key,packKeys),name:str(item.name,200),done:item.done};});
-  const expenses=arr(source.expenses ?? [],1000).map(item=>{if(!item||typeof item!=='object')fail();return {key:key(item.key,expenseKeys),name:str(item.name,200),amount:number(item.amount,0,100000000),day:number(item.day,0,count-1,true)};});
+  const memberKeys=new Set(), paymentKeys=new Set();
+  const groupMembers=arr(source.groupMembers ?? [],GROUP_LIMIT).map(item=>{
+    if(!item||typeof item!=='object')fail();
+    return {key:key(item.key,memberKeys),name:str(item.name,80)};
+  });
+  const expenses=arr(source.expenses ?? [],1000).map(item=>{
+    if(!item||typeof item!=='object')fail();
+    const expense={key:key(item.key,expenseKeys),name:str(item.name,200),amount:number(item.amount,0,MAX_EXPENSE_USD),day:number(item.day,0,count-1,true)};
+    if(item.split!=null){
+      const {payer,participants}=item.split;
+      if(!validSplit(payer,participants,groupMembers) || expense.amount<0.01)fail();
+      expense.split={payer,participants:[...participants]};
+    }
+    return expense;
+  });
+  const groupPayments=arr(source.groupPayments ?? [],PAYMENT_LIMIT).map(item=>{
+    if(!item||typeof item!=='object'||item.from===item.to||!memberKeys.has(item.from)||!memberKeys.has(item.to))fail();
+    return {key:key(item.key,paymentKeys),from:item.from,to:item.to,cents:number(item.cents,1,MAX_GROUP_CENTS,true)};
+  });
+  if(groupPayments.reduce((sum,item)=>sum+item.cents,0)>MAX_GROUP_CENTS)fail();
   const bookings=arr(source.bookings ?? [],1000).map(item=>{
     if(!item||typeof item!=='object'||Array.isArray(item))fail();
     const kind=str(item.kind,20),status=str(item.status,20),time=str(item.time ?? '',5,true);
@@ -68,5 +89,7 @@ export function parseBackup(text) {
     return {key:key(item.key,bookingKeys),name:str(item.name,200),kind,status,day:number(item.day,0,count-1,true),time,reference:str(item.reference ?? '',100,true),notes:str(item.notes ?? '',500,true),activityKey:str(item.activityKey ?? '',200,true)};
   });
   const timeZone=str(source.timeZone ?? '',100,true);if(!validTimeZone(timeZone))fail();
-  return {destination:str(source.destination,200,true),timeZone,start,end,budget:number(source.budget,0,100000000),interests:arr(source.interests,30).map(v=>str(v,100)),hotel:str(source.hotel,200,true),hotelArea:str(source.hotelArea,200,true),hotelCost:number(source.hotelCost,0,100000000),transport:str(source.transport,200,true),transportCost:number(source.transportCost,0,100000000),travelers:number(source.travelers,1,20,true),activities,excluded:arr(source.excluded ?? [],1000).map(v=>str(v,200)),packing,expenses,bookings};
+  let weatherLocation=null;
+  if(source.weatherLocation!=null){const loc=source.weatherLocation;if(!validWeatherLocation(loc))fail();weatherLocation={name:loc.name,admin:loc.admin,country:loc.country,latitude:loc.latitude,longitude:loc.longitude,timeZone:loc.timeZone};}
+  return {destination:str(source.destination,200,true),timeZone,weatherLocation,start,end,budget:number(source.budget,0,100000000),interests:arr(source.interests,30).map(v=>str(v,100)),hotel:str(source.hotel,200,true),hotelArea:str(source.hotelArea,200,true),hotelCost:number(source.hotelCost,0,100000000),transport:str(source.transport,200,true),transportCost:number(source.transportCost,0,100000000),travelers:number(source.travelers,1,20,true),activities,excluded:arr(source.excluded ?? [],1000).map(v=>str(v,200)),packing,expenses,bookings,...(source.groupMembers==null?{}:{groupMembers}),...(source.groupPayments==null?{}:{groupPayments})};
 }
