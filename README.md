@@ -91,7 +91,15 @@ Trip data is stored in the browser's local storage. Use **My trips** to create, 
 
 The trip banner looks up the destination name on Wikipedia when signed out. Image requests go to Wikimedia; the photo links to its attribution. A neutral background appears when a matching photo is unavailable.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:bb2d0483431168bb6bb19d5ef4dfa887f9484c0b2438023d3228bb26ea070e3a -->
+
+For InfinityFree PHP/MySQL hosting and cloud storage, see [PHP deployment instructions](php/README.md).
+
 ### Accounts and destination photos
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 

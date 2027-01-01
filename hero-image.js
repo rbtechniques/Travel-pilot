@@ -26,7 +26,8 @@ export function createHeroImageController({getHero, fetchImpl=fetch}) {
     (async()=>{
       let image=null, failed=false;
       try {
-        const response=await fetchImpl(source==='unsplash'?`/api/destination-image?${new URLSearchParams({destination:name})}`:`https://en.wikipedia.org/w/api.php?${params}`,{signal:controller.signal});
+        const endpoint=globalThis.TRAVELPILOT_PHP===true?`./api.php?${new URLSearchParams({route:'destination-image',destination:name})}`:`/api/destination-image?${new URLSearchParams({destination:name})}`;
+        const response=await fetchImpl(source==='unsplash'?endpoint:`https://en.wikipedia.org/w/api.php?${params}`,{signal:controller.signal});
         if(!response.ok)throw new Error('Image lookup failed');
         const data=await response.json();
         if(source==='unsplash') {
