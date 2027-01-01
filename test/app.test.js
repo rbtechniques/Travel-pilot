@@ -565,3 +565,22 @@ test('sidebar navigation tracks sections and mobile menu can be opened and close
   click('[data-action]',{action:'toggle-sidebar'});window.innerWidth=900;events.resize();
   assert.equal(main.inert,false);assert.equal(toggle.attributes['aria-expanded'],'false');
 });
+
+test('account forms submit credentials and show the signed in state without saving the image key',async t=>{
+  const previousFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=previousFetch;});
+  const store=new Map(),handlers={},app={innerHTML:''},modal={innerHTML:''},requests=[];
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
+  globalThis.fetch=async(url,options)=>{requests.push({url,options});return {ok:true,json:async()=>({email:'traveler@example.com'})};};
+  await import('../app.js?account-ui');
+  const click=action=>handlers.click({target:{closest:query=>query==='[data-action]'?{dataset:{action}}:null,classList:{contains:()=>false}}});
+  click('account');assert.match(modal.innerHTML,/Log in/);assert.match(modal.innerHTML,/Unsplash access key/);
+  click('signup');assert.match(modal.innerHTML,/Create an account/);
+  const error={textContent:''},button={disabled:false};
+  await handlers.submit({target:{id:'account-form',values:{mode:'signup',email:'traveler@example.com',password:'long password',apiKey:'my-image-key'},querySelector:selector=>selector==='.form-error'?error:button},preventDefault(){}});
+  assert.equal(requests[0].url,'/api/account/signup');assert.equal(JSON.parse(requests[0].options.body).apiKey,'my-image-key');
+  assert.match(app.innerHTML,/>Account<\/button>/);assert.equal([...store.values()].some(value=>value.includes('my-image-key')),false);
+  click('account');assert.match(modal.innerHTML,/traveler@example.com/);
+  await click('sign-out');assert.equal(requests[1].url,'/api/account/logout');assert.match(app.innerHTML,/Log in \/ Sign up/);
+});

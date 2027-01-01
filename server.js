@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { createAccounts } from './accounts.js';
 import { assistantInput, planInput, answerWithAI, DEFAULT_MODEL, ProviderError } from './ai.js';
 
 const publicFiles = new Map([
@@ -28,10 +29,12 @@ export function createTravelServer({env=process.env,fetchImpl=fetch}={}) {
   const enabled=Boolean(apiKey && /^[!-~]{16,128}$/.test(accessCode || ''));
   const model=env.OPENAI_MODEL?.trim() || DEFAULT_MODEL;
   let inFlight=0, recent=[];
+  const accounts=createAccounts({env,fetchImpl});
   return createServer({requestTimeout:20000,headersTimeout:10000}, async (req,res) => {
-    let pathname;
-    try { pathname=new URL(req.url,'http://localhost').pathname; }
+    let pathname, url;
+    try { url=new URL(req.url,'http://localhost');pathname=url.pathname; }
     catch { return json(res,400,{error:'invalid_request'}); }
+    if (await accounts.handle(req,res,pathname,url)) return;
     if (pathname === '/api/assistant') {
       if (req.method !== 'POST') {
         res.setHeader('Allow','POST');
