@@ -107,7 +107,13 @@ For InfinityFree PHP/MySQL hosting and cloud storage, see [PHP deployment instru
 
 Use **Log in / Sign up** to create an email and password account or log in. Choose OpenAI, Claude (Anthropic), or Gemini and enter that provider's API key. The app sends the destination to the selected AI to identify its Wikipedia article, then looks up an attributed photo on Wikimedia. AI can select an incorrect article; verify the title in the photo credit. AI requests may incur provider charges. Unsplash remains available as a provider for existing access keys and searches Unsplash directly.
 
-The API key stays in server memory for the eight-hour session and is discarded on logout, expiry, or server restart; enter it again when logging in. Passwords are stored as salted scrypt hashes in `~/.travelpilot/accounts` (override with `TRAVELPILOT_ACCOUNT_DIR`). Back up that directory to preserve accounts. Sessions are local to one server process; this simple file store is intended for a single server instance. Use HTTPS for remote deployment and set `NODE_ENV=production` or `TRAVELPILOT_SECURE_COOKIES=1` to require secure session cookies. Accounts do not sync or isolate trips: trip and profile data still belong to the browser on this device. Email verification and password recovery are not provided.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e2ee3dbe26bdbdfdc577e2a8a5266bba66095f23aee843a46b3328be2e7943ed -->
+
+The account API key stays in server memory for the eight-hour session and is discarded on logout, expiry, or server restart; enter it again when logging in. An OpenAI, Anthropic, or Gemini key entered at login or signup is also available in Profile for this page. Choose Use AI to use it for the assistant. This page copy is cleared on sign out or reload; Unsplash keys are only used for photos. Passwords are stored as salted scrypt hashes in `~/.travelpilot/accounts` (override with `TRAVELPILOT_ACCOUNT_DIR`). Back up that directory to preserve accounts. Sessions are local to one server process; this simple file store is intended for a single server instance. Use HTTPS for remote deployment and set `NODE_ENV=production` or `TRAVELPILOT_SECURE_COOKIES=1` to require secure session cookies. Accounts do not sync or isolate trips: trip and profile data still belong to the browser on this device. Email verification and password recovery are not provided.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 
