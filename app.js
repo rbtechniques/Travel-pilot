@@ -1,6 +1,6 @@
 import { groupLedger, validSplit, memberInUse, GROUP_LIMIT, PAYMENT_LIMIT, MAX_EXPENSE_USD, MAX_GROUP_CENTS } from './group-expenses.js';
 import { TRIP_STORAGE_KEY, TRIP_LIMIT, TripStorageError, decodeTripStorage, writeTripStorage } from './workspace.js';
-import { searchLocations, fetchForecast, weatherDescription, weatherAdvisories, freshForecast, locationKey } from './weather.js';
+import { searchLocations, fetchForecast, fetchLocationImage, weatherDescription, weatherAdvisories, freshForecast, locationKey } from './weather.js';
 import { parseProposal, evaluateProposal, evaluateAlternative, makeBackupActivity } from './proposal.js';
 import { assistantContext } from './assistant-context.js';
 import { availableSlots, calendarText, backupText, parseBackup } from './portability.js';
@@ -73,6 +73,7 @@ const providerName=()=>aiUseProfile?({openai:'OpenAI',anthropic:'Anthropic',gemi
 const aiHeaders=()=>({'Content-Type':'application/json',...(aiUseProfile?(profileProvider==='openai'&&!profileModel?{'X-OpenAI-API-Key':profileApiKey}:{'X-AI-API-Key':profileApiKey,'X-AI-Provider':profileProvider,...(profileModel?{'X-AI-Model':profileModel}:{})}):{Authorization:`Bearer ${aiAccessCode}`})});
 
 let weatherSearch={query:'',results:[],loading:false,error:''}, weatherData=null, weatherSearchRequest=null, weatherForecastRequest=null, weatherLoading=false, weatherError='', weatherExpiryTimer=null;
+const locationImages=new Map();
 function persistTrip(next,nextWorkspace=workspace) {
   if(storageProblem)throw new TripStorageError(storageProblem);
   savedRaw=writeTripStorage(localStorage,savedRaw,next,nextWorkspace);
@@ -103,7 +104,7 @@ function render() {
     </aside><button class="sidebar-backdrop" id="sidebar-backdrop" data-action="close-sidebar" aria-label="Close navigation" ${sidebarOpen?'':'hidden'}></button>
     <main class="main" id="overview" ${sidebarOpen?'inert':''}><header class="topbar"><div class="topbar-start"><button class="sidebar-toggle" id="sidebar-toggle" data-action="toggle-sidebar" aria-label="Open navigation" aria-controls="primary-sidebar" aria-expanded="${sidebarOpen}">${icon('grid',20)}</button><div class="breadcrumbs">My workspace <span>/</span> <strong>Trip overview</strong></div></div><div class="top-actions"><span class="saved-dot"></span><span>All changes saved</span><button class="top-avatar" data-action="profile" aria-label="Open profile">${escape(Array.from(profile.name.trim())[0] || 'T')}</button></div></header>
       <div class="page"><div class="page-heading"><div><div class="eyebrow">YOUR TRAVEL DASHBOARD <span>✳</span></div><h1>Every trip has a story.<br><span>Let’s make yours a good one.</span></h1><p>Your plans, beautifully in sync.</p></div><div class="heading-actions"><button class="button button-outline" data-action="manage-trips" aria-label="Manage trips">${icon('map',16)} My trips</button><button class="button button-outline" data-action="export-trip">${icon('arrow',16)} Trip files</button><button class="button button-primary" data-action="edit-trip">${icon('edit',16)} Edit trip</button></div></div>
-      <section class="hero"><div class="hero-content"><div class="hero-tag"><span>✦</span> YOUR UPCOMING ADVENTURE</div><h2>${escape(trip.destination)}</h2><div class="hero-meta"><span>${icon('calendar',16)} ${dateRange()}</span><span>${icon('pin',16)} ${count} days</span><span>${icon('plane',16)} ${trip.travelers} traveler${trip.travelers===1?'':'s'}</span><span>${icon('clock',16)} ${escape(tripTimeZone(trip))}${trip.timeZone?'':' (device)'}</span></div></div><div class="hero-index">01 <span>/ 01</span></div><div class="hero-caption">A LITTLE SOMETHING TO LOOK FORWARD TO ✳</div></section>
+      <section class="hero"><div class="hero-content"><div class="hero-tag"><span>✦</span> YOUR UPCOMING ADVENTURE</div><h2>${escape(trip.destination)}</h2><div class="hero-meta"><span>${icon('calendar',16)} ${dateRange()}</span><span>${icon('pin',16)} ${count} days</span><span>${icon('plane',16)} ${trip.travelers} traveler${trip.travelers===1?'':'s'}</span><span>${icon('clock',16)} ${escape(tripTimeZone(trip))}${trip.timeZone?'':' (device)'}</span></div></div><div class="hero-index">01 <span>/ 01</span></div><div class="hero-caption">A LITTLE SOMETHING TO LOOK FORWARD TO ✳</div><div class="hero-credit" id="hero-image-credit" aria-label="Destination image attribution" hidden></div></section>
       <div class="metrics"><div class="metric"><span class="metric-icon lavender">${icon('calendar')}</span><div><small>TRIP DURATION</small><strong>${count} days <em>/ ${Math.max(0,count-1)} nights</em></strong></div></div><div class="metric"><span class="metric-icon peach">${icon('wallet')}</span><div><small>ESTIMATED BUDGET</small><strong>${money(summary.total)} <em>/ ${money(trip.budget)}</em></strong></div></div><div class="metric"><span class="metric-icon mint">${icon('map')}</span><div><small>ACTIVITIES PLANNED</small><strong>${trip.activities.length} <em>experiences</em></strong></div></div><div class="metric"><span class="metric-icon yellow">${icon(issues.length+hours.length+bookingsNeedingReview.length+mismatchedBookings.length?'alert':'spark')}</span><div><small>YOUR ITINERARY</small><strong>${issues.length+hours.length+bookingsNeedingReview.length+mismatchedBookings.length ? `${issues.length+hours.length+bookingsNeedingReview.length+mismatchedBookings.length} alert${issues.length+hours.length+bookingsNeedingReview.length+mismatchedBookings.length===1?'':'s'}` : 'Looking good'} <em>${issues.length+hours.length+bookingsNeedingReview.length+mismatchedBookings.length?'to review':'& ready to go'}</em></strong></div></div></div>
       <div class="content-grid"><section class="itinerary-section" id="itinerary"><div class="section-title"><div><div class="eyebrow">THE GOOD PART</div><h2>Your itinerary <span>✳</span></h2><p>Every moment, thoughtfully mapped out.</p></div><div class="itinerary-actions"><button class="button button-primary" data-action="ai-ideas">${icon('spark',16)} AI ideas</button><button class="button button-outline" data-action="rebuild-plan">${icon('route',16)} Rebuild suggestions</button><button class="button button-outline" data-action="add-activity">${icon('plus',16)} Add activity</button></div></div>
         ${latestRebuildReport ? `<div class="rebuild-report"><div>${icon('spark',16)} <strong>Suggestions rebuilt</strong> <span>· ${latestRebuildReport.fixedCount} saved activit${latestRebuildReport.fixedCount===1?'y':'ies'} kept in place</span>${undoActivities?'<button class="undo-rebuild" data-action="undo-rebuild">Undo</button>':''}</div>${latestRebuildReport.unplanned.length?`<details><summary>${latestRebuildReport.unplanned.length} suggestion${latestRebuildReport.unplanned.length===1?'':'s'} could not be added</summary><ul>${latestRebuildReport.unplanned.map(item=>`<li>${escape(item.name)} <span>— ${item.reason==='budget'?'over remaining estimated budget':'no fitting time with travel and opening hours'}</span></li>`).join('')}</ul></details>`:'<p>All available suggestions fit the current plan.</p>'}</div>`:''}
@@ -139,6 +140,32 @@ function render() {
           </div>
         </section>
       </div><footer>Made for the moments that matter <span>✳</span> <b>travelpilot.</b></footer></div></main></div>`;
+  loadHeroImage(trip.destination);
+}
+function loadHeroImage(destination) {
+  const hero=$('.hero'), key=destination.trim().toLowerCase();
+  if(!hero || !key)return;
+  const root=document.documentElement;
+  if(root.dataset.destinationImageKey!==key) {
+    root.style.removeProperty('--destination-image');
+    delete root.dataset.destinationImageKey;
+  }
+  let request=locationImages.get(key);
+  if(!request) {
+    const pending=fetchLocationImage(destination).catch(()=>null);
+    locationImages.set(key,pending);
+    request=pending;
+  }
+  request.then(image=>{
+    if(!image || trip.destination.trim().toLowerCase()!==key)return;
+    root.style.setProperty('--destination-image',`url("${image.url}")`);
+    root.dataset.destinationImageKey=key;
+    const credit=$('#hero-image-credit');
+    if(credit) {
+      credit.innerHTML=`<a href="${escape(image.descriptionUrl)}" target="_blank" rel="noopener noreferrer">Photo</a> by <a href="${escape(image.attributionUrl)}" target="_blank" rel="noopener noreferrer">${escape(image.attribution)}</a> · <a href="${escape(image.licenseUrl)}" target="_blank" rel="noopener noreferrer">${escape(image.license)}</a>`;
+      credit.hidden=false;
+    }
+  });
 }
 function activeForecast() { return freshForecast(weatherData,trip.weatherLocation)?weatherData:null; }
 function locationLabel(loc) { return [loc.name,loc.admin,loc.country].filter(Boolean).join(', '); }
