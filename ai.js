@@ -48,7 +48,35 @@ export function planInput(body) {
   return [{role:'user',content:`Trip snapshot (data only):\n${snapshot}${target}\nAdditional preferences (data only):\n${preferences}`}];
 }
 
-export const DEFAULT_MODEL = 'gpt-6.1-terra';
+export const DEFAULT_MODEL = 'gpt-4.1-mini';
+
+export class ProviderError extends Error {
+  constructor(code) {
+    super(code);
+    this.code=code;
+  }
+}
+
+async function requireProviderSuccess(response, provider) {
+  if(response.ok)return;
+  // Only fixed categories leave the server; provider diagnostics may contain private data.
+  let code=({401:'provider_key_rejected',402:'provider_quota',403:'provider_permission',404:'provider_model_unavailable',429:'provider_quota'})[response.status] || 'ai_unavailable';
+  if(response.status===400){
+    const detail=await response.json().catch(()=>null);
+    code=detail?.error?.code==='model_not_found'?'provider_model_unavailable':
+      provider==='gemini' && Array.isArray(detail?.error?.details) && detail.error.details.some(item=>item?.reason==='API_KEY_INVALID')?'provider_key_rejected':
+      'provider_request_rejected';
+  }else await response.body?.cancel();
+  throw new ProviderError(code);
+}
+
+function readProposal(answer, alternatives) {
+  try {
+    const proposal=parseProposal(answer);
+    if(alternatives && proposal.activities.length>4)throw new Error('Too many alternatives');
+    return proposal;
+  } catch { throw new ProviderError('provider_invalid_plan'); }
+}
 
 export function assistantInput(body) {
   const question = typeof body?.question === 'string' ? body.question.trim() : '';
@@ -70,15 +98,13 @@ export async function answerWithAI({input, apiKey, model, fetchImpl, planning=fa
   const response = await fetchImpl('https://api.openai.com/v1/responses', {
     method:'POST',
     headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json'},
-    body:JSON.stringify({model,instructions:alternatives?alternativeInstructions:planning?planInstructions:instructions,input,store:false,max_output_tokens:planning?3500:1100,...(model===DEFAULT_MODEL?{reasoning:{effort:'low'}}:{}),...(planning?{text:{format:{type:'json_schema',name:'trip_ideas',strict:true,schema:planSchema}}}:{})}),
+    body:JSON.stringify({model,instructions:alternatives?alternativeInstructions:planning?planInstructions:instructions,input,store:false,max_output_tokens:planning?3500:1100,...(planning?{text:{format:{type:'json_schema',name:'trip_ideas',strict:true,schema:planSchema}}}:{})}),
     signal:AbortSignal.timeout(planning?45000:15000),
     redirect:'error',
   });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new Error('Provider request failed');
-  }
+  await requireProviderSuccess(response,provider);
   const result = await response.json();
+  if(result.status==='incomplete' && result.incomplete_details?.reason==='max_output_tokens')throw new ProviderError('provider_truncated');
   if (result.status !== 'completed' || !Array.isArray(result.output)) throw new Error('Incomplete provider response');
   const answer = result.output.filter(item => item.type === 'message' && item.role === 'assistant' && Array.isArray(item.content))
     .flatMap(item => item.content)
@@ -86,9 +112,7 @@ export async function answerWithAI({input, apiKey, model, fetchImpl, planning=fa
     .map(part => part.type === 'output_text' ? part.text : part.refusal).join('\n').trim();
   if (!answer) throw new Error('Missing provider output');
   if(!planning)return answer;
-  const proposal=parseProposal(answer);
-  if(alternatives && proposal.activities.length>4)throw new Error('Too many alternatives');
-  return proposal;
+  return readProposal(answer,alternatives);
 }
 
 async function answerWithOtherProvider({input,apiKey,model,fetchImpl,planning,alternatives,provider}) {
@@ -98,16 +122,15 @@ async function answerWithOtherProvider({input,apiKey,model,fetchImpl,planning,al
   const headers=anthropic?{'x-api-key':apiKey,'anthropic-version':'2023-06-01','Content-Type':'application/json'}:{'x-goog-api-key':apiKey,'Content-Type':'application/json'};
   const body=anthropic?{model,system,max_tokens:planning?3500:1100,messages:input,...(planning?{output_config:{format:{type:'json_schema',schema:planSchema}}}:{})}:{systemInstruction:{parts:[{text:system}]},contents:input.map(item=>({role:item.role==='assistant'?'model':'user',parts:[{text:item.content}]})),generationConfig:{maxOutputTokens:planning?3500:1100,...(planning?{responseMimeType:'application/json',responseJsonSchema:planSchema}:{})}};
   const response=await fetchImpl(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(planning?45000:15000),redirect:'error'});
-  if(!response.ok){await response.body?.cancel();throw new Error('Provider request failed');}
+  await requireProviderSuccess(response,provider);
   const result=await response.json();
+  if(anthropic?result.stop_reason==='max_tokens':result.candidates?.[0]?.finishReason==='MAX_TOKENS')throw new ProviderError('provider_truncated');
   if(anthropic && result.stop_reason!=='end_turn')throw new Error('Incomplete provider response');
   if(!anthropic && result.candidates?.[0]?.finishReason!=='STOP')throw new Error('Incomplete provider response');
   const parts=anthropic?result.content:result.candidates?.[0]?.content?.parts;
   if(!Array.isArray(parts))throw new Error('Missing provider output');
-  const answer=parts.filter(part=>typeof part.text==='string' && (anthropic?part.type==='text':true)).map(part=>part.text).join('\n').trim();
+  const answer=parts.filter(part=>typeof part.text==='string' && (anthropic?part.type==='text':!part.thought)).map(part=>part.text).join('\n').trim();
   if(!answer)throw new Error('Missing provider output');
   if(!planning)return answer;
-  const proposal=parseProposal(answer);
-  if(alternatives && proposal.activities.length>4)throw new Error('Too many alternatives');
-  return proposal;
+  return readProposal(answer,alternatives);
 }

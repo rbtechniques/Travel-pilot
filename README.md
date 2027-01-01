@@ -16,7 +16,13 @@ Requires Node.js 18 or later. Run `npm start` and open `http://localhost:3000`. 
 
 1. Set `OPENAI_API_KEY` in the server process environment.
 2. Set `TRAVELPILOT_AI_ACCESS_CODE` to a long, randomly generated private code (16–128 printable ASCII characters, no spaces). This code controls access to paid requests and is separate from the OpenAI key. Use HTTPS for a remote deployment.
-3. Optionally set `OPENAI_MODEL` to another Responses API model available to your project. The default is `gpt-6.1-terra`.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c183dddaa86ad03ce913ef219272c508558f0fc43f49a17fb4ba9d9e8e3e1344 -->
+
+3. Optionally set `OPENAI_MODEL` to another Responses API model available to your project. The default is `gpt-4.1-mini`.
+
+<!-- /coderabbit-ai-generated:v1 -->
 4. Start or restart the server with `npm start`. Choose **Use AI** in the assistant and enter the TravelPilot access code.
 
 <!-- coderabbit-ai-generated:v1 -->

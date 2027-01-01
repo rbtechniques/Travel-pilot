@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { assistantInput, planInput, answerWithAI, DEFAULT_MODEL } from './ai.js';
+import { assistantInput, planInput, answerWithAI, DEFAULT_MODEL, ProviderError } from './ai.js';
 
 const publicFiles = new Map([
   ['/','text/html; charset=utf-8'],
@@ -78,7 +78,7 @@ export function createTravelServer({env=process.env,fetchImpl=fetch}={}) {
       try {
         const answer=await answerWithAI({input,apiKey:requestKey,model:requestModel,provider,fetchImpl,planning,alternatives});
         return json(res,200,planning?{proposal:answer}:{answer});
-      } catch { return json(res,502,{error:'ai_unavailable'}); }
+      } catch(error) { return json(res,502,{error:error instanceof ProviderError?error.code:'ai_unavailable'}); }
       finally { inFlight--; }
     }
     const contentType=publicFiles.get(pathname);

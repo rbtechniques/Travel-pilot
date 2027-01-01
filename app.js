@@ -238,6 +238,24 @@ function aiIdeas(targetKey='') {
   if(!aiEnabled()){enableAI();return;}
   modal(target?'Find AI alternatives':'AI itinerary ideas', `<p class="modal-subtitle">${target?`Find alternatives for ${escape(target.name)}. Choose one after review. Linked bookings will need your attention.`:'Suggestions are added only after you review them. Existing activities and bookings stay in place.'} ${escape(providerName())} receives your trip summary and preferences.</p><form id="ideas-form"><input type="hidden" name="targetKey" value="${escape(targetKey)}"><div class="form-grid"><label class="wide">${target?'What would you prefer?':'What would you like to add?'} <span class="optional">optional</span><input name="preferences" maxlength="500" placeholder="e.g. Relaxed food and art experiences" value="${escape(profile.aiPreferences)}"></label></div><div class="modal-actions"><button type="button" class="button button-outline" data-action="close-modal">Cancel</button><button class="button button-primary">${target?'Find alternatives':'Generate ideas'} ${icon('spark',16)}</button></div></form>`);
 }
+function aiFailureMessage(code, fallback) {
+  const provider=providerName();
+  const settings=aiUseProfile?'Check Profile → AI provider & key.':'Check the server AI configuration.';
+  return ({
+    ai_not_configured:'AI is not configured on this server. You can enter a personal key in Profile.',
+    invalid_access_code:'The AI access code was rejected. Enable AI again.',
+    invalid_api_key:'The key format does not match the selected provider. '+settings,
+    invalid_model:'The model name is invalid. '+settings,
+    rate_limited:'AI is busy. Try again shortly.',
+    provider_key_rejected:provider+' rejected the API key. '+settings,
+    provider_permission:provider+' denied access. Check your key permissions and model access.',
+    provider_model_unavailable:provider+' could not find or access the model. '+settings,
+    provider_quota:provider+' reported a quota or billing limit. Check your provider account or try again shortly.',
+    provider_request_rejected:provider+' rejected the request. For ideas, choose a model that supports structured JSON output. '+settings,
+    provider_truncated:provider+' stopped before finishing. Try a narrower request, such as ideas for one day.',
+    provider_invalid_plan:provider+' returned an unusable itinerary. Try a narrower request or a different model.',
+  })[code] || fallback;
+}
 async function generateIdeas(preferences, targetKey='') {
   if(pendingPlan || !aiEnabled())return;
   const target=targetKey?trip.activities.find(item=>item.key===targetKey):null;
@@ -250,12 +268,13 @@ async function generateIdeas(preferences, targetKey='') {
     const contextTrip=target?{...trip,activities:trip.activities.filter(item=>item.key!==targetKey)}:trip;
     const targetData=target?{name:String(target.name||'').trim().slice(0,100) || 'Unnamed activity',area:String(target.area||'').trim().slice(0,100) || 'Location to confirm',date:dateAt(trip.start,target.day),time:target.time,durationMinutes:target.duration}:undefined;
     const response=await fetch('/api/assistant',{method:'POST',headers:aiHeaders(),body:JSON.stringify({mode:target?'alternatives':'plan',preferences,target:targetData,context:assistantContext(contextTrip,target?target.day:selectedDay,new Date(),activeForecast())}),signal:request.signal});
-    const body=await response.json();
+    const body=await response.json().catch(()=>null);
     if(pendingPlan!==request || !$('#plan-progress'))return;
     if(!response.ok) {
       if(response.status===401)aiAccessCode='';
-      throw new Error(({ai_not_configured:'AI is not configured on this server.',invalid_access_code:'The AI access code was rejected. Enable AI again.',rate_limited:'AI is busy. Try again shortly.'})[body.error] || 'AI ideas are temporarily unavailable. Try again.');
+      throw new Error(aiFailureMessage(body?.error,body?'AI ideas are temporarily unavailable. Try again.':'TravelPilot could not reach its AI service. Open the app through the TravelPilot server and try again.'));
     }
+    if(!body)throw new Error('TravelPilot received an unexpected response from its AI service.');
     const proposal=parseProposal(body.proposal);
     if(target && proposal.activities.length>4)throw new Error('Too many alternatives were returned.');
     if(target)evaluateAlternative(trip,proposal,[],targetKey);else evaluateProposal(trip,proposal,[]);
@@ -265,7 +284,7 @@ async function generateIdeas(preferences, targetKey='') {
   } catch(error) {
     if(pendingPlan!==request || !$('#plan-progress'))return;
     pendingPlan=null;
-    modal('AI itinerary ideas', `<div class="conflict">${icon('alert',17)} <span>${escape(error.name==='AbortError'?'AI ideas timed out. Try again.':error.message || 'Could not create ideas. Try again.')}</span></div><div class="modal-actions"><button class="button button-outline" data-action="close-modal">Close</button>${targetKey?`<button class="button button-primary" data-ai-alternatives="${escape(targetKey)}">Try again</button>`:`<button class="button button-primary" data-action="ai-ideas">Try again</button>`}</div>`);
+    modal('AI itinerary ideas', `<div class="conflict">${icon('alert',17)} <span>${escape(error.name==='AbortError'?'AI ideas timed out. Try again.':error.message || 'Could not create ideas. Try again.')}</span></div><div class="modal-actions"><button class="button button-outline" data-action="close-modal">Close</button><button class="button button-outline" data-action="profile">AI settings</button>${targetKey?`<button class="button button-primary" data-ai-alternatives="${escape(targetKey)}">Try again</button>`:`<button class="button button-primary" data-action="ai-ideas">Try again</button>`}</div>`);
   } finally { clearTimeout(timeout); }
 }
 function renderIdeasReview() {
@@ -401,7 +420,7 @@ async function ask(question) {
     const body=await response.json();
     if(response.ok && typeof body.answer==='string' && body.answer.trim()) result={text:body.answer,source:providerName()};
     else {
-      const reason=({ai_not_configured:'AI is not configured on this server',invalid_access_code:'AI access code was rejected',rate_limited:'AI is busy'})[body.error] || 'AI is temporarily unavailable';
+      const reason=body.error==='invalid_access_code'?'AI access code was rejected':aiFailureMessage(body.error,'AI is temporarily unavailable');
       if(pendingAnswer===request && response.status===401)aiAccessCode='';
       result={text:fallback,source:`${reason} · Local answer`};
     }

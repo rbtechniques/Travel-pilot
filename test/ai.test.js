@@ -59,7 +59,7 @@ test('assistant does not call a provider without configuration and hides provide
   const failed=await withServer(t,{env,fetchImpl:async()=>new Response('Provider diagnostic with private data',{status:429})});
   const result=await failed.send();
   assert.equal(result.status,502);
-  assert.deepEqual(await result.json(),{error:'ai_unavailable'});
+  assert.deepEqual(await result.json(),{error:'provider_quota'});
 });
 
 test('assistant context shares schedule and totals while excluding private booking and expense fields',()=>{
@@ -116,7 +116,7 @@ test('a profile key works without server credentials and is not returned in erro
   const key='sk-fixture_profile_key_123456789';
   const outbound=[];
   const {base}=await withServer(t,{env:{},fetchImpl:async(url,options)=>{
-    outbound.push({url,authorization:options.headers.Authorization});
+    outbound.push({url,authorization:options.headers.Authorization,body:JSON.parse(options.body)});
     return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'Enjoy your trip.'}]}]});
   }});
   const send=keyValue=>fetch(base+'/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','X-OpenAI-API-Key':keyValue},body:JSON.stringify(payload)});
@@ -132,7 +132,9 @@ test('a profile key works without server credentials and is not returned in erro
   const failing=await withServer(t,{env:{},fetchImpl:async()=>new Response(key,{status:401})});
   const failed=await fetch(failing.base+'/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','X-OpenAI-API-Key':key},body:JSON.stringify(payload)});
   assert.equal(failed.status,502);
-  assert.doesNotMatch(await failed.text(),/fixture_profile_key/);
+  assert.deepEqual(await failed.json(),{error:'provider_key_rejected'});
+  assert.equal(outbound[0].body.model,'gpt-4.1-mini');
+  assert.equal(outbound[0].body.reasoning,undefined);
 });
 
 test('Anthropic and Gemini personal keys use fixed provider endpoints for chat and ideas',async t=>{
@@ -159,4 +161,19 @@ test('Anthropic and Gemini personal keys use fixed provider endpoints for chat a
   assert.equal(seen[3].body.generationConfig.responseMimeType,'application/json');
   const bad=await fetch(base+'/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','X-AI-Provider':'evil','X-AI-API-Key':'fixture-provider-key-12345'},body:JSON.stringify(payload)});
   assert.equal(bad.status,400);assert.equal(seen.length,4);
+});
+
+test('AI Ideas reports provider model and output failures without exposing diagnostics',async t=>{
+  const key='sk-fixture_profile_key_123456789';
+  const responses=[
+    Response.json({error:{code:'model_not_found',message:key}},{status:400}),
+    Response.json({status:'incomplete',incomplete_details:{reason:'max_output_tokens'}}),
+    Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'{}'}]}]}),
+  ];
+  const {base}=await withServer(t,{env:{},fetchImpl:async()=>responses.shift()});
+  for(const error of ['provider_model_unavailable','provider_truncated','provider_invalid_plan']){
+    const response=await fetch(base+'/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','X-OpenAI-API-Key':key},body:JSON.stringify({mode:'plan',context})});
+    assert.equal(response.status,502);
+    assert.deepEqual(await response.json(),{error});
+  }
 });

@@ -199,6 +199,13 @@ test('AI itinerary ideas require review and reject a stale trip snapshot',async 
   await pending;
   assert.equal(modal.innerHTML,'');
   assert.equal(JSON.parse(store.get('travelpilot-trip')).destination,'Another trip');
+  globalThis.fetch=async()=>Response.json({error:'provider_model_unavailable'},{status:502});
+  await submit('ideas-form',{preferences:''});
+  assert.match(modal.innerHTML,/OpenAI could not find or access the model/);
+  assert.match(modal.innerHTML,/data-action="profile">AI settings/);
+  globalThis.fetch=async()=>new Response('Not found',{status:404});
+  await submit('ideas-form',{preferences:''});
+  assert.match(modal.innerHTML,/Open the app through the TravelPilot server/);
 });
 
 test('AI replacement reviews independent options and preserves linked booking records',async t=>{
