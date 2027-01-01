@@ -37,8 +37,11 @@ export function createTravelServer({env=process.env,fetchImpl=fetch}={}) {
         res.setHeader('Allow','POST');
         return json(res,405,{error:'method_not_allowed'});
       }
-      if (!enabled) return json(res,503,{error:'ai_not_configured'});
-      if (!authorized(req.headers.authorization,secret)) return json(res,401,{error:'invalid_access_code'});
+      const suppliedKey=req.headers['x-openai-api-key'];
+      if (suppliedKey !== undefined && (typeof suppliedKey !== 'string' || !/^sk-[A-Za-z0-9_-]{16,253}$/.test(suppliedKey))) return json(res,400,{error:'invalid_api_key'});
+      if (suppliedKey === undefined && !enabled) return json(res,503,{error:'ai_not_configured'});
+      if (suppliedKey === undefined && !authorized(req.headers.authorization,secret)) return json(res,401,{error:'invalid_access_code'});
+      const requestKey=suppliedKey || apiKey;
       if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return json(res,415,{error:'expected_json'});
       if (Number(req.headers['content-length'])>bodyLimit) return json(res,413,{error:'request_too_large'});
 
@@ -68,7 +71,7 @@ export function createTravelServer({env=process.env,fetchImpl=fetch}={}) {
       inFlight++;
       recent.push(now);
       try {
-        const answer=await answerWithAI({input,apiKey,model,fetchImpl,planning,alternatives});
+        const answer=await answerWithAI({input,apiKey:requestKey,model,fetchImpl,planning,alternatives});
         return json(res,200,planning?{proposal:answer}:{answer});
       } catch { return json(res,502,{error:'ai_unavailable'}); }
       finally { inFlight--; }

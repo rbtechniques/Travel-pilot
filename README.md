@@ -23,7 +23,15 @@ Requires Node.js 18 or later. Run `npm start` and open `http://localhost:3000`. 
 
 <!-- coderabbit-ai-generated-section:v1:84bdb30c099e5f7b1daa92c36d3a1d2b607155111afc0c885a5492fae71402b5 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2a0c90f0102dc608d952684952ab8017d1522b89bd7e6f7370e0fac13b90d774 -->
+
 The server sends the current question, up to six recent chat messages, and a reduced trip summary to the [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) with response storage disabled. Booking references, booking notes, individual expenses, and packing items are excluded from that summary. Keep sensitive details out of chat messages and planning preferences. The access code and chat stay in page memory. If the provider is unavailable, the app labels and shows a local answer.
+
+Alternatively, open **Profile** and enter your own OpenAI API key to enable AI. The key stays in page memory until cleared or the page reloads, and is sent to the TravelPilot server with AI requests; use HTTPS on remote servers. The key is never included in profile storage or trip backups. Switching trips turns AI off; use the profile key again to re-enable it. Profile name, home city, default timezone, interests, and AI idea preferences are stored separately on this device. The timezone and interests prefill new trips; check the timezone for each destination. AI idea preferences are editable before being sent to OpenAI.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 

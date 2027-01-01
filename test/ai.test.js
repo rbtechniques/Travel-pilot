@@ -111,3 +111,26 @@ test('alternative requests identify one unavailable activity and use independent
   const tooMany=await withServer(t,{env,fetchImpl:async()=>Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({summary:'Options',activities:Array(5).fill(idea)})}]}]})});
   assert.equal((await tooMany.send({mode:'alternatives',context,target})).status,502);
 });
+
+test('a profile key works without server credentials and is not returned in errors',async t=>{
+  const key='sk-fixture_profile_key_123456789';
+  const outbound=[];
+  const {base}=await withServer(t,{env:{},fetchImpl:async(url,options)=>{
+    outbound.push({url,authorization:options.headers.Authorization});
+    return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'Enjoy your trip.'}]}]});
+  }});
+  const send=keyValue=>fetch(base+'/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','X-OpenAI-API-Key':keyValue},body:JSON.stringify(payload)});
+  const invalid=await send('not-a-key');
+  assert.equal(invalid.status,400);
+  assert.equal(outbound.length,0);
+  const response=await send(key);
+  assert.equal(response.status,200);
+  const body=await response.text();
+  assert.doesNotMatch(body,/fixture_profile_key/);
+  assert.equal(outbound[0].url,'https://api.openai.com/v1/responses');
+  assert.equal(outbound[0].authorization,`Bearer ${key}`);
+  const failing=await withServer(t,{env:{},fetchImpl:async()=>new Response(key,{status:401})});
+  const failed=await fetch(failing.base+'/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','X-OpenAI-API-Key':key},body:JSON.stringify(payload)});
+  assert.equal(failed.status,502);
+  assert.doesNotMatch(await failed.text(),/fixture_profile_key/);
+});
