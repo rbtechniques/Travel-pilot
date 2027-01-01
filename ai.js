@@ -93,12 +93,12 @@ export function assistantInput(body) {
   ];
 }
 
-export async function answerWithAI({input, apiKey, model, fetchImpl, planning=false, alternatives=false, provider='openai'}) {
-  if(provider!=='openai')return answerWithOtherProvider({input,apiKey,model,fetchImpl,planning,alternatives,provider});
+export async function answerWithAI({input, apiKey, model, fetchImpl, planning=false, alternatives=false, provider='openai', instructionsOverride}) {
+  if(provider!=='openai')return answerWithOtherProvider({input,apiKey,model,fetchImpl,planning,alternatives,provider,instructionsOverride});
   const response = await fetchImpl('https://api.openai.com/v1/responses', {
     method:'POST',
     headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json'},
-    body:JSON.stringify({model,instructions:alternatives?alternativeInstructions:planning?planInstructions:instructions,input,store:false,max_output_tokens:planning?3500:1100,...(planning?{text:{format:{type:'json_schema',name:'trip_ideas',strict:true,schema:planSchema}}}:{})}),
+    body:JSON.stringify({model,instructions:instructionsOverride || (alternatives?alternativeInstructions:planning?planInstructions:instructions),input,store:false,max_output_tokens:planning?3500:1100,...(planning?{text:{format:{type:'json_schema',name:'trip_ideas',strict:true,schema:planSchema}}}:{})}),
     signal:AbortSignal.timeout(planning?45000:15000),
     redirect:'error',
   });
@@ -115,8 +115,8 @@ export async function answerWithAI({input, apiKey, model, fetchImpl, planning=fa
   return readProposal(answer,alternatives);
 }
 
-async function answerWithOtherProvider({input,apiKey,model,fetchImpl,planning,alternatives,provider}) {
-  const system=alternatives?alternativeInstructions:planning?planInstructions:instructions;
+async function answerWithOtherProvider({input,apiKey,model,fetchImpl,planning,alternatives,provider,instructionsOverride}) {
+  const system=instructionsOverride || (alternatives?alternativeInstructions:planning?planInstructions:instructions);
   const anthropic=provider==='anthropic';
   const url=anthropic?'https://api.anthropic.com/v1/messages':`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const headers=anthropic?{'x-api-key':apiKey,'anthropic-version':'2023-06-01','Content-Type':'application/json'}:{'x-goog-api-key':apiKey,'Content-Type':'application/json'};

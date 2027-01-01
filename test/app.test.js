@@ -575,11 +575,11 @@ test('account forms submit credentials and show the signed in state without savi
   globalThis.fetch=async(url,options)=>{requests.push({url,options});return {ok:true,json:async()=>({email:'traveler@example.com'})};};
   await import('../app.js?account-ui');
   const click=action=>handlers.click({target:{closest:query=>query==='[data-action]'?{dataset:{action}}:null,classList:{contains:()=>false}}});
-  click('account');assert.match(modal.innerHTML,/Log in/);assert.match(modal.innerHTML,/Unsplash access key/);
+  click('account');assert.match(modal.innerHTML,/Log in/);assert.match(modal.innerHTML,/Provider API key/);assert.match(modal.innerHTML,/Claude \(Anthropic\)/);
   click('signup');assert.match(modal.innerHTML,/Create an account/);
   const error={textContent:''},button={disabled:false};
-  await handlers.submit({target:{id:'account-form',values:{mode:'signup',email:'traveler@example.com',password:'long password',apiKey:'my-image-key'},querySelector:selector=>selector==='.form-error'?error:button},preventDefault(){}});
-  assert.equal(requests[0].url,'/api/account/signup');assert.equal(JSON.parse(requests[0].options.body).apiKey,'my-image-key');
+  await handlers.submit({target:{id:'account-form',values:{mode:'signup',email:'traveler@example.com',password:'long password',provider:'gemini',apiKey:'my-image-key'},querySelector:selector=>selector==='.form-error'?error:button},preventDefault(){}});
+  assert.equal(requests[0].url,'/api/account/signup');assert.equal(JSON.parse(requests[0].options.body).apiKey,'my-image-key');assert.equal(JSON.parse(requests[0].options.body).provider,'gemini');
   assert.match(app.innerHTML,/>Account<\/button>/);assert.equal([...store.values()].some(value=>value.includes('my-image-key')),false);
   click('account');assert.match(modal.innerHTML,/traveler@example.com/);
   await click('sign-out');assert.equal(requests[1].url,'/api/account/logout');assert.match(app.innerHTML,/Log in \/ Sign up/);
