@@ -46,7 +46,7 @@ export function createTravelServer({env=process.env,fetchImpl=fetch}={}) {
       if (suppliedKey === undefined && !enabled) return json(res,503,{error:'ai_not_configured'});
       if (suppliedKey === undefined && !authorized(req.headers.authorization,secret)) return json(res,401,{error:'invalid_access_code'});
       const requestKey=suppliedKey || apiKey;
-      const requestModel=suppliedModel || (provider==='anthropic'?'claude-sonnet-4-5':provider==='gemini'?'gemini-2.5-flash':model);
+      const requestModel=suppliedModel || (provider==='anthropic'?'claude-sonnet-4-5':provider==='gemini'?'gemini-3.5-flash-lite':model);
       if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return json(res,415,{error:'expected_json'});
       if (Number(req.headers['content-length'])>bodyLimit) return json(res,413,{error:'request_too_large'});
 

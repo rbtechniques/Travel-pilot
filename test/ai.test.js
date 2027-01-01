@@ -177,3 +177,22 @@ test('AI Ideas reports provider model and output failures without exposing diagn
     assert.deepEqual(await response.json(),{error});
   }
 });
+
+test('Gemini default and explicitly chosen models work for chat and ideas',async t=>{
+  const calls=[];
+  const proposal={summary:'Ideas',activities:[{date:'2027-05-12',time:'14:00',durationMinutes:60,estimatedCostUSD:null,name:'Market',area:'Baixa',description:'Explore',backup:'Cafe'}]};
+  const {base}=await withServer(t,{env:{},fetchImpl:async(url,options)=>{
+    const body=JSON.parse(options.body);calls.push({url,headers:options.headers,body});
+    const text=body.generationConfig?.responseMimeType?JSON.stringify(proposal):'Try the market.';
+    return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text}]}}]});
+  }});
+  const headers={'Content-Type':'application/json','X-AI-Provider':'gemini','X-AI-API-Key':'synthetic-gemini-key-12345'};
+  const send=(body,extra={})=>fetch(base+'/api/assistant',{method:'POST',headers:{...headers,...extra},body:JSON.stringify(body)});
+  assert.equal((await (await send(payload)).json()).answer,'Try the market.');
+  assert.equal((await (await send({mode:'plan',context})).json()).proposal.activities[0].name,'Market');
+  assert.equal((await (await send(payload,{'X-AI-Model':'custom-model'})).json()).answer,'Try the market.');
+  assert.match(calls[0].url,/\/models\/gemini-3\.5-flash-lite:generateContent$/);
+  assert.equal(calls[1].url,calls[0].url);
+  assert.equal(calls[1].body.generationConfig.responseMimeType,'application/json');
+  assert.match(calls[2].url,/\/models\/custom-model:generateContent$/);
+});
