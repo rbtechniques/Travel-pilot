@@ -79,7 +79,47 @@ For an unavailable activity, open **Change plan** and choose **AI alternatives**
 
 <!-- coderabbit-ai-generated-section:v1:402e8238a39173d10a1509b352be65fa0953241b57218e7e87a927e67de16982 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:df91f5f239d330fe8618a76eeb63dc36a6ba6e0341b392a834a976d89b7ee80e -->
+
 Trip data is stored in the browser's local storage. Use **My trips** to create, open, or delete separate trips. Existing single-trip data stays available when you create another trip. Switching trips clears the current chat, AI access code, and in-memory forecast. Export a JSON backup from each trip to move or retain it; restoring a backup replaces only the current trip. Reload any older TravelPilot tabs before managing multiple trips.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ff407349048f31b2ffe12a26525d6403d50929b1101cda7485e2024dd89b0e97 -->
+
+The trip banner looks up the destination name on Wikipedia when signed out. Image requests go to Wikimedia; the photo links to its attribution. A neutral background appears when a matching photo is unavailable.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:bb2d0483431168bb6bb19d5ef4dfa887f9484c0b2438023d3228bb26ea070e3a -->
+
+For InfinityFree PHP/MySQL hosting and cloud storage, see [PHP deployment instructions](php/README.md).
+
+### Accounts and destination photos
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:7e3175ba86ded14cc224ef8694b78b623cd4a3cf923541223f68f384d73c2841 -->
+
+Use **Log in / Sign up** to create an email and password account or log in. Choose OpenAI, Claude (Anthropic), or Gemini and enter that provider's API key. The app sends the destination to the selected AI to identify its Wikipedia article, then looks up an attributed photo on Wikimedia. AI can select an incorrect article; verify the title in the photo credit. AI requests may incur provider charges. Unsplash remains available as a provider for existing access keys and searches Unsplash directly.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e2ee3dbe26bdbdfdc577e2a8a5266bba66095f23aee843a46b3328be2e7943ed -->
+
+The account API key stays in server memory for the eight-hour session and is discarded on logout, expiry, or server restart; enter it again when logging in. An OpenAI, Anthropic, or Gemini key entered at login or signup is also available in Profile for this page. Choose Use AI to use it for the assistant. This page copy is cleared on sign out or reload; Unsplash keys are only used for photos. Passwords are stored as salted scrypt hashes in `~/.travelpilot/accounts` (override with `TRAVELPILOT_ACCOUNT_DIR`). Back up that directory to preserve accounts. Sessions are local to one server process; this simple file store is intended for a single server instance. Use HTTPS for remote deployment and set `NODE_ENV=production` or `TRAVELPILOT_SECURE_COOKIES=1` to require secure session cookies. Accounts do not sync or isolate trips: trip and profile data still belong to the browser on this device. Email verification and password recovery are not provided.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Edit trip details or choose **Rebuild suggestions** to refresh suggestions around added and edited activities, which stay in place. The planner reserves their known costs, uses estimated travel times and opening hours, and reports suggestions that did not fit. Unknown costs remain excluded. An explicit rebuild can be undone until another change or reload. Use **Change plan** to remove an activity or replace it with its saved backup. Move or remove custom activities on affected days before shortening a trip.
 

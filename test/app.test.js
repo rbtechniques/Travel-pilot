@@ -565,3 +565,61 @@ test('sidebar navigation tracks sections and mobile menu can be opened and close
   click('[data-action]',{action:'toggle-sidebar'});window.innerWidth=900;events.resize();
   assert.equal(main.inert,false);assert.equal(toggle.attributes['aria-expanded'],'false');
 });
+
+test('account forms submit credentials and show the signed in state without saving the image key',async t=>{
+  const previousFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=previousFetch;});
+  const store=new Map(),handlers={},app={innerHTML:''},modal={innerHTML:''},requests=[];
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
+  globalThis.fetch=async(url,options)=>{requests.push({url,options});return {ok:true,json:async()=>({email:'traveler@example.com'})};};
+  await import('../app.js?account-ui');
+  const click=action=>handlers.click({target:{closest:query=>query==='[data-action]'?{dataset:{action}}:null,classList:{contains:()=>false}}});
+  click('account');assert.match(modal.innerHTML,/Log in/);assert.match(modal.innerHTML,/Provider API key/);assert.match(modal.innerHTML,/Claude \(Anthropic\)/);
+  click('signup');assert.match(modal.innerHTML,/Create an account/);
+  const error={textContent:''},button={disabled:false};
+  await handlers.submit({target:{id:'account-form',values:{mode:'signup',email:'traveler@example.com',password:'long password',provider:'gemini',apiKey:'my-image-key'},querySelector:selector=>selector==='.form-error'?error:button},preventDefault(){}});
+  assert.equal(requests[0].url,'/api/account/signup');assert.equal(JSON.parse(requests[0].options.body).apiKey,'my-image-key');assert.equal(JSON.parse(requests[0].options.body).provider,'gemini');
+  assert.match(app.innerHTML,/>Account<\/button>/);assert.equal([...store.values()].some(value=>value.includes('my-image-key')),false);
+  click('account');assert.match(modal.innerHTML,/traveler@example.com/);
+  await click('sign-out');assert.equal(requests[1].url,'/api/account/logout');assert.match(app.innerHTML,/Log in \/ Sign up/);
+});
+
+test('login and signup make AI provider keys available in profile without persisting them',async t=>{
+  const previousFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=previousFetch;});
+  const store=new Map(),handlers={},app={innerHTML:''},modal={innerHTML:''},card={innerHTML:'',querySelector:()=>null},requests=[];
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'.assistant-card':card}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
+  let fail=false;
+  globalThis.fetch=async(url,options)=>{requests.push({url,options});if(String(url).includes('/account/'))return fail?Response.json({error:'invalid_credentials'},{status:401}):Response.json({email:'traveler@example.com'});return Response.json({answer:'A nearby gallery.'});};
+  await import('../app.js?account-profile-keys');
+  const click=action=>handlers.click({target:{closest:query=>query==='[data-action]'?{dataset:{action}}:null,classList:{contains:()=>false}}});
+  const error={textContent:''},button={disabled:false};
+  const account=(mode,provider,apiKey)=>handlers.submit({target:{id:'account-form',values:{mode,email:'traveler@example.com',password:'long password',provider,apiKey},querySelector:selector=>selector==='.form-error'?error:button},preventDefault(){}});
+  const submit=(id,values)=>handlers.submit({target:{id,values},preventDefault(){}});
+  for(const [mode,provider,key,label] of [
+    ['signup','openai','sk-fixture_openai_key_123456789','OpenAI'],
+    ['login','anthropic','fixture-anthropic-key-123456','Anthropic'],
+    ['login','gemini','fixture-gemini-key-123456','Gemini'],
+  ]) {
+    await account(mode,provider,` ${key} `);
+    assert.match(app.innerHTML,/Local mode/);
+    click('profile');assert.match(modal.innerHTML,new RegExp(`${label} key is set for this page`));
+    assert.match(modal.innerHTML,new RegExp(`value="${provider}" selected`));assert.ok(!modal.innerHTML.includes(key));
+    click('enable-ai');assert.match(modal.innerHTML,/Use profile key/);click('use-profile-key');
+    await submit('chat-form',{question:'What is nearby?'});
+    const headers=requests.at(-1).options.headers;
+    assert.equal(headers[provider==='openai'?'X-OpenAI-API-Key':'X-AI-API-Key'],key);
+    if(provider!=='openai')assert.equal(headers['X-AI-Provider'],provider);
+    assert.ok([...store.values()].every(value=>!value.includes(key)));
+    await click('sign-out');click('enable-ai');assert.doesNotMatch(modal.innerHTML,/Use profile key/);
+  }
+  fail=true;await account('login','gemini','fixture-failed-key-123456');assert.match(error.textContent,/Incorrect email or password/);
+  click('enable-ai');assert.doesNotMatch(modal.innerHTML,/Use profile key/);
+  fail=false;await account('login','unsplash','photo-key');click('enable-ai');assert.doesNotMatch(modal.innerHTML,/Use profile key/);
+  await click('sign-out');
+  await account('login','gemini','fixture-account-key-123456');
+  submit('profile-key-form',{provider:'anthropic',apiKey:'fixture-manual-key-123456',model:''});
+  await click('sign-out');click('profile');assert.match(modal.innerHTML,/Anthropic key is set for this page/);
+});
