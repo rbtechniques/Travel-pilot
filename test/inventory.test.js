@@ -213,3 +213,160 @@ test('starting the server checks due watches without a browser request',async t=
   }
   assert.fail('startup check did not record an alert');
 });
+
+test('editing a watch preserves history, validates ownership and revision, and updates automatic checks',async t=>{
+  let now=start, amount=340, queries=[];
+  const options={env:{TRAVELPILOT_INVENTORY_DIR:await temp(t),TRAVELPILOT_HOTEL_FEED_URL:'https://hotel.example/quotes'},
+    clock:()=>now,fetchImpl:async (_url,request)=>{queries.push(JSON.parse(request.body));return Response.json(quote(now,amount));}};
+  let inventory=createInventory(options);
+  const {body:{watch}}=await call(inventory,'create',{query,target:350,intervalHours:6});
+  await inventory.tick();
+  const id=watch.id;
+  assert.equal((await call(inventory)).body.alerts.length,1);
+  const update={id,revision:0,query:{...query,destination:'Porto'},target:300,intervalHours:1};
+  assert.equal((await call(inventory,'update',update,bob)).status,404);
+  assert.equal((await call(inventory,'update',{...update,target:-1})).status,400);
+  assert.equal((await call(inventory,'update',{...update,revision:8})).body.error,'watch_changed');
+  assert.equal((await call(inventory,'update',update)).status,200);
+  assert.equal((await call(inventory,'update',update)).body.error,'watch_changed');
+  let list=(await call(inventory)).body;
+  assert.equal(list.alerts.length,1);
+  assert.equal(list.alerts[0].query.destination,'Lisbon');
+  assert.equal(list.watches[0].quote,null);
+  assert.equal(list.watches[0].status,'pending');
+  assert.equal(list.watches[0].query.destination,'Porto');
+  assert.equal(list.watches[0].nextAt,now);
+  inventory=createInventory(options);
+  amount=290;
+  await inventory.tick();
+  list=(await call(inventory)).body;
+  assert.equal(queries.at(-1).destination,'Porto');
+  assert.deepEqual(list.alerts.map(alert=>alert.query.destination),['Porto','Lisbon']);
+  await call(inventory,'pause',{id});
+  now+=hour;
+  const paused=(await call(inventory)).body.watches[0];
+  const revised={id,revision:paused.revision,query:paused.query,target:275,intervalHours:24};
+  assert.equal((await call(inventory,'update',revised)).status,200);
+  await inventory.tick();
+  assert.equal(queries.length,2);
+  assert.equal((await call(inventory)).body.watches[0].paused,true);
+  assert.equal((await call(inventory,'resume',{id})).status,200);
+  await inventory.tick();
+  assert.equal(queries.length,3);
+});
+
+test('provider failures retry automatically in five minutes without discarding the last quote',async t=>{
+  let now=start, fails=false, calls=0;
+  const inventory=createInventory({env:{TRAVELPILOT_INVENTORY_DIR:await temp(t),TRAVELPILOT_HOTEL_FEED_URL:'https://hotel.example/quotes'},
+    clock:()=>now,fetchImpl:async()=>{calls++;return fails?new Response(null,{status:503}):Response.json(quote(now,200));}});
+  const {body:{watch}}=await call(inventory,'create',{query,target:250,intervalHours:24});
+  await inventory.tick();
+  now+=24*hour;fails=true;
+  await inventory.tick();
+  let state=(await call(inventory)).body;
+  assert.equal(state.watches[0].quote.amount,200);
+  assert.equal(state.watches[0].nextAt,now+5*60000);
+  now+=5*60000-1;await inventory.tick();
+  assert.equal(calls,2);
+  now++;fails=false;await inventory.tick();
+  state=(await call(inventory)).body;
+  assert.equal(calls,3);
+  assert.equal(state.watches[0].nextAt,now+24*hour);
+  assert.equal(state.alerts.length,1);
+});
+
+test('a changed watch discards in-flight results and next checks its new search',async t=>{
+  let release, resolveStarted, now=start;
+  const started=new Promise(resolve=>{resolveStarted=resolve;});
+  let calls=0;
+  const inventory=createInventory({env:{TRAVELPILOT_INVENTORY_DIR:await temp(t),TRAVELPILOT_HOTEL_FEED_URL:'https://hotel.example/quotes'},clock:()=>now,
+    fetchImpl:async()=>{
+      calls++;
+      if(calls===1){resolveStarted();return new Promise(resolve=>{release=()=>resolve(Response.json(quote(now,200)));});}
+      return Response.json(quote(now,225));
+    }});
+  const {body:{watch}}=await call(inventory,'create',{query,target:300,intervalHours:1});
+  const running=inventory.tick();
+  await started;
+  assert.equal((await call(inventory,'update',{id:watch.id,revision:watch.revision,query:{...query,destination:'Porto'},target:300,intervalHours:1})).status,200);
+  release();await running;
+  assert.equal((await call(inventory)).body.alerts.length,0);
+  await inventory.tick();
+  const alerts=(await call(inventory)).body.alerts;
+  assert.equal(alerts[0].query.destination,'Porto');
+  assert.equal(alerts[0].quote.amount,225);
+});
+
+test('creating and updating watches wake the running scheduler without a browser refresh',async t=>{
+  const directory=await temp(t),token='test-fixture-for-travelpilot-bridge-auth';
+  const env={TRAVELPILOT_INVENTORY_DIR:directory,TRAVELPILOT_INVENTORY_BRIDGE_TOKEN:token,TRAVELPILOT_HOTEL_FEED_URL:'https://hotel.example/quotes'};
+  let called=0, inFlightResolve, notify;
+  const nextCheck=()=>new Promise(resolve=>{notify=resolve;});
+  let waiting=nextCheck();
+  const server=createTravelServer({env,inventoryClock:()=>start,fetchImpl:async()=>{
+    called++;notify();
+    if(called===1)return new Promise(resolve=>{inFlightResolve=()=>resolve(Response.json(quote(start,200)));});
+    return Response.json(quote(start,225));
+  }});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const url=`http://127.0.0.1:${server.address().port}/api/inventory`;
+  const headers={'Content-Type':'application/json','x-travelpilot-inventory-owner':'sandbox:1',Authorization:'Bearer '+token};
+  const post=(action,body)=>fetch(url+'/'+action,{method:'POST',headers,body:JSON.stringify(body)});
+  const response=await (await post('create',{query,target:300,intervalHours:1})).json();
+  await Promise.race([waiting,new Promise((_,reject)=>setTimeout(()=>reject(Error('create did not wake scheduler')),1500).unref())]);
+  const id=response.watch.id;
+  waiting=nextCheck();
+  const updated=await post('update',{id,revision:0,query:{...query,destination:'Porto'},target:300,intervalHours:1});
+  assert.equal(updated.status,200);
+  inFlightResolve();
+  await Promise.race([waiting,new Promise((_,reject)=>setTimeout(()=>reject(Error('update did not wake scheduler')),1500).unref())]);
+  for(let i=0;i<30;i++) {
+    const report=await (await fetch(url,{headers})).json();
+    if(report.alerts.length) {
+      assert.equal(report.alerts[0].query.destination,'Porto');
+      assert.equal(report.alerts[0].quote.amount,225);
+      return;
+    }
+    await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert.fail('updated watch did not record an alert');
+});
+
+test('frequency changes preserve the alert state while target changes rearm it',async t=>{
+  let now=start;
+  const inventory=createInventory({env:{TRAVELPILOT_INVENTORY_DIR:await temp(t),TRAVELPILOT_HOTEL_FEED_URL:'https://hotel.example/quotes'},
+    clock:()=>now,fetchImpl:async()=>Response.json(quote(now,200))});
+  const {body:{watch}}=await call(inventory,'create',{query,target:250,intervalHours:6});
+  await inventory.tick();
+  const change={id:watch.id,revision:0,query,target:250,intervalHours:1};
+  await call(inventory,'update',change);
+  let report=(await call(inventory)).body;
+  assert.equal(report.watches[0].nextAt,start+hour);
+  now+=hour;
+  await inventory.tick();
+  assert.equal((await call(inventory)).body.alerts.length,1);
+  await call(inventory,'update',{...change,revision:1,target:220});
+  await inventory.tick();
+  report=(await call(inventory)).body;
+  assert.equal(report.alerts.length,2);
+  assert.deepEqual(report.alerts.map(alert=>alert.target),[220,250]);
+});
+
+test('ended watches can be moved to new dates and duplicate updates are rejected',async t=>{
+  let now=start;
+  const inventory=createInventory({env:{TRAVELPILOT_INVENTORY_DIR:await temp(t),TRAVELPILOT_HOTEL_FEED_URL:'https://hotel.example/quotes'},
+    clock:()=>now,fetchImpl:async()=>Response.json(quote(now,200))});
+  const {body:{watch}}=await call(inventory,'create',{query,target:250,intervalHours:6});
+  now=Date.parse('2027-01-05T00:00:00Z');
+  assert.equal((await call(inventory)).body.watches[0].expired,true);
+  const newQuery={...query,start:'2027-01-06',end:'2027-01-08'};
+  const second=await call(inventory,'create',{query:newQuery,target:250,intervalHours:6});
+  assert.equal(second.status,200);
+  assert.equal((await call(inventory,'update',{id:watch.id,revision:0,query:newQuery,target:250,intervalHours:6})).body.error,'watch_exists');
+  assert.equal((await call(inventory,'update',{id:watch.id,revision:0,query:newQuery,target:225,intervalHours:6})).status,200);
+  await inventory.tick();
+  const updated=(await call(inventory)).body.watches.find(item=>item.id===watch.id);
+  assert.equal(updated.expired,false);
+  assert.equal(updated.quote.amount,200);
+});

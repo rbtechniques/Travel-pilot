@@ -601,3 +601,5 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
 .inventory-panel .text-button{min-height:32px}
 @media(max-width:1150px){.inventory-target{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.inventory-target>div{grid-column:1/-1}.inventory-target .button{justify-self:start}}
+.inventory-editor-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.inventory-editor-actions [hidden]{display:none}
