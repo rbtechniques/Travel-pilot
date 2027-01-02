@@ -32,7 +32,7 @@ lastGoodTrip=structuredClone(trip);lastGoodWorkspace=workspace?structuredClone(w
 let selectedDay=0, renderedDay=null, messages=[], assistantPromptsOpen=true, pendingImport=null, importSequence=0, latestRebuildReport=null, undoActivities=null, undoRemoval=null;
 const NAV_ITEMS=[['overview','Overview','grid'],['itinerary','Your itinerary','calendar'],['travel-plans','Your travel plans','map'],['money-spending','Money & spending','wallet'],['get-ready','Get ready','check'],['live-inventory','Live prices','alert'],['pilot-ops','Team tools','check'],['travel-toolkit','Travel toolkit','spark']];
 let bookingDayFilter='all', expenseDayFilter='all';
-let sidebarOpen=false, activeNav=(typeof window!=='undefined' && NAV_ITEMS.some(([id])=>`#${id}`===window.location?.hash))?window.location.hash.slice(1):'overview';
+let sidebarOpen=false, sidebarCollapsed=false, activeNav=(typeof window!=='undefined' && NAV_ITEMS.some(([id])=>`#${id}`===window.location?.hash))?window.location.hash.slice(1):'overview';
 function setActiveNav(id) {
   if(!NAV_ITEMS.some(([value])=>value===id))return;
   activeNav=id;
@@ -48,6 +48,15 @@ function setSidebarOpen(open,{restoreFocus=false}={}) {
   const backdrop=$('#sidebar-backdrop');if(backdrop)backdrop.hidden=!open;
   const main=$('#overview');if(main)main.inert=open;
   if(open)$('#sidebar-close')?.focus();else if(restoreFocus)$('#sidebar-toggle')?.focus();
+}
+function setSidebarCollapsed(collapsed,{restoreFocus=false}={}) {
+  sidebarCollapsed=collapsed;
+  const sidebar=$('#primary-sidebar'),toggle=sidebar?.querySelector?.('.sidebar-collapse-toggle');
+  sidebar?.classList.toggle('is-collapsed',collapsed);
+  toggle?.setAttribute('aria-label',`${collapsed?'Expand':'Collapse'} navigation`);
+  toggle?.setAttribute('title',`${collapsed?'Expand':'Collapse'} navigation`);
+  toggle?.setAttribute('aria-expanded',String(!collapsed));
+  if(restoreFocus)toggle?.focus({preventScroll:true});
 }
 function updateNavFromScroll() {
   if(typeof window==='undefined')return;
@@ -66,6 +75,12 @@ if(typeof window!=='undefined' && typeof window.addEventListener==='function') {
   window.addEventListener('hashchange',()=>setActiveNav(window.location.hash.slice(1)));
   window.addEventListener('resize',()=>{if(sidebarOpen && window.innerWidth>600)setSidebarOpen(false);});
 }
+document.addEventListener('click',e=>{
+  const toggle=e.target.closest('[data-action="toggle-sidebar-collapse"]');
+  if(!toggle || typeof window==='undefined' || window.innerWidth<=900)return;
+  e.preventDefault();
+  setSidebarCollapsed(!sidebarCollapsed,{restoreFocus:true});
+});
 
 let aiAccessCode='', profileApiKey='', profileProvider='openai', profileModel='', profileKeyFromAccount=false, aiUseProfile=false, pendingAnswer=null, pendingPlan=null, pendingProposal=null;
 const PROFILE_KEY='travelpilot-profile-v1', PROFILE_INTERESTS=['Culture','Food & drink','Sightseeing','Experience'];
@@ -151,7 +166,7 @@ function render() {
   const activities=selectedItems(), unknownCosts=trip.activities.filter(item=>item.cost==null).length;
   if(storageProblem){$('#app').innerHTML=`<main class="storage-error"><h1>Could not load saved trips</h1><p>${escape(storageProblem)} Existing data has not been replaced.</p></main>`;return;}
   $('#app').innerHTML=`<div class="shell">
-    <aside class="sidebar ${sidebarOpen?'is-open':''}" id="primary-sidebar" aria-label="Main navigation"><div class="sidebar-top"><div class="brand"><span class="brand-mark">${icon('plane',20)}</span><span>travelpilot<span class="brand-dot">.</span></span></div><button class="sidebar-close" id="sidebar-close" data-action="close-sidebar" aria-label="Close navigation">${icon('close',19)}</button></div>
+    <aside class="sidebar ${sidebarOpen?'is-open':''} ${sidebarCollapsed?'is-collapsed':''}" id="primary-sidebar" aria-label="Main navigation"><div class="sidebar-top"><div class="brand"><button class="brand-mark sidebar-collapse-toggle" data-action="toggle-sidebar-collapse" aria-label="${sidebarCollapsed?'Expand':'Collapse'} navigation" aria-controls="primary-sidebar" aria-expanded="${!sidebarCollapsed}" title="${sidebarCollapsed?'Expand':'Collapse'} navigation">${icon('plane',20)}</button><span class="brand-name">travelpilot<span class="brand-dot">.</span></span></div><button class="sidebar-close" id="sidebar-close" data-action="close-sidebar" aria-label="Close navigation">${icon('close',19)}</button></div>
       <button class="workspace" data-action="manage-trips" aria-label="Manage trips" title="Manage trips"><span class="workspace-icon">${icon('map',17)}</span><span><b>CURRENT TRIP</b><strong>${escape(trip.destination || 'Untitled trip')}</strong></span>${icon('down',15)}</button>
       <div class="nav-label">EXPLORE</div><nav aria-label="Trip sections">${NAV_ITEMS.map(([id,label,image])=>`<a class="nav-link ${activeNav===id?'active':''}" href="#${id}" data-nav="${id}" aria-label="${label}" title="${label}" ${activeNav===id?'aria-current="location"':''}>${icon(image)}<span class="nav-text">${label}</span></a>`).join('')}</nav>
       <div class="sidebar-bottom"><button class="sidebar-assistant" data-action="focus-chat" aria-label="Ask your travel assistant"><span class="sidebar-assistant-icon">${icon('spark',18)}</span><span class="sidebar-assistant-copy"><strong>Need a hand?</strong><small>Ask your assistant</small></span>${icon('arrow',16)}</button><button class="profile" data-action="profile" aria-label="Open profile" title="Open profile"><span class="avatar">${escape(Array.from(profile.name.trim())[0] || 'T')}</span><span class="profile-copy"><strong>${escape(profile.name)}</strong><small>${escape(profile.homeCity || 'Your profile')}</small></span>${icon('more')}</button></div>
