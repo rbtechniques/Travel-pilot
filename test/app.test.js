@@ -541,20 +541,33 @@ test('nightly stays can be edited, restored to default, and protected when trip 
 
 test('sidebar navigation tracks sections and mobile menu can be opened and closed',async t=>{
   const previousWindow=globalThis.window;t.after(()=>{if(previousWindow===undefined)delete globalThis.window;else globalThis.window=previousWindow;});
-  const store=new Map(),handlers={},events={},app={innerHTML:''},modal={innerHTML:''};
+  const store=new Map(),handlers={},events={},clickHandlers=[],app={innerHTML:''},modal={innerHTML:''};
   const classes=()=>({values:new Set(),toggle(name,value){if(value)this.values.add(name);else this.values.delete(name);}});
-  const sidebar={classList:classes()},toggle={attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;}},close={focus(){this.focused=true;}},backdrop={hidden:true},main={inert:false};
+  const collapseToggle={attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;}};
+  const sidebar={classList:classes(),querySelector:selector=>selector==='.sidebar-collapse-toggle'?collapseToggle:null},toggle={attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;}},close={focus(){this.focused=true;}},backdrop={hidden:true},main={inert:false};
   const ids=['overview','itinerary','travel-plans','money-spending','get-ready','travel-toolkit'];
   const links=ids.map(id=>({dataset:{nav:id},classList:classes(),attributes:{},setAttribute(name,value){this.attributes[name]=value;},removeAttribute(name){delete this.attributes[name];}}));
   const rects={itinerary:-350,'travel-plans':60,'money-spending':500,'get-ready':900,'travel-toolkit':1300};
   globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
-  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'#primary-sidebar':sidebar,'#sidebar-toggle':toggle,'#sidebar-close':close,'#sidebar-backdrop':backdrop,'#overview':main}[selector] || (Object.hasOwn(rects,selector.slice(1))?{getBoundingClientRect:()=>({top:rects[selector.slice(1)]})}:null)),querySelectorAll:()=>links,addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'#primary-sidebar':sidebar,'#sidebar-toggle':toggle,'#sidebar-close':close,'#sidebar-backdrop':backdrop,'#overview':main}[selector] || (Object.hasOwn(rects,selector.slice(1))?{getBoundingClientRect:()=>({top:rects[selector.slice(1)]})}:null)),querySelectorAll:()=>links,addEventListener:(type,handler)=>{handlers[type]=handler;if(type==='click')clickHandlers.push(handler);}};
   globalThis.window={location:{hash:''},innerWidth:400,scrollY:500,addEventListener:(type,handler)=>{events[type]=handler;},requestAnimationFrame:callback=>callback()};
   globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
   await import('../app.js?sidebar-navigation');
   assert.match(app.innerHTML,/data-nav="overview"[^>]*aria-current="location"/);
   assert.doesNotMatch(app.innerHTML,/data-nav="(?:bookings|packing|weather-panel)"/);
   const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
+  window.innerWidth=1200;
+  const collapseClick={target:{closest:selector=>selector==='[data-action="toggle-sidebar-collapse"]'?{}:null},preventDefault(){}};
+  clickHandlers[0](collapseClick);
+  assert.ok(sidebar.classList.values.has('is-collapsed'));
+  assert.equal(collapseToggle.attributes['aria-label'],'Expand navigation');
+  assert.equal(collapseToggle.attributes['aria-expanded'],'false');
+  assert.equal(collapseToggle.focused,true);
+  clickHandlers[0](collapseClick);
+  assert.equal(sidebar.classList.values.has('is-collapsed'),false);
+  assert.equal(collapseToggle.attributes['aria-label'],'Collapse navigation');
+  assert.equal(collapseToggle.attributes['aria-expanded'],'true');
+  window.innerWidth=400;
   click('[data-action]',{action:'toggle-sidebar'});
   assert.equal(toggle.attributes['aria-expanded'],'true');assert.equal(backdrop.hidden,false);assert.equal(main.inert,true);assert.equal(close.focused,true);
   click('[data-nav]',{nav:'travel-plans'});
