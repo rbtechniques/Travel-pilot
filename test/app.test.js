@@ -635,7 +635,7 @@ test('travel tools show calculator results and surface new weather warnings',asy
   let forecasts=0;
   globalThis.fetch=async url=>{
     if(String(url).includes('geocoding-api'))return Response.json({results:[{name:'Lisbon',admin1:'Lisbon',country:'Portugal',latitude:38.7,longitude:-9.1,timezone:'Europe/Lisbon'}]});
-    if(String(url).includes('api.open-meteo.com'))return Response.json({timezone:'Europe/Lisbon',daily:{time:[initial.start],weather_code:[forecasts++?95:0],temperature_2m_max:[20],temperature_2m_min:[12],precipitation_probability_max:[0],precipitation_sum:[0],wind_speed_10m_max:[0]}});
+    if(String(url).includes('api.open-meteo.com'))return Response.json({timezone:'Europe/Lisbon',daily:{time:[initial.start],weather_code:[forecasts++?95:0],temperature_2m_max:[20],temperature_2m_min:[12],precipitation_probability_max:[0],precipitation_sum:[0],wind_speed_10m_max:[null]}});
     throw new Error('Unexpected URL');
   };
   await import('../app.js?travel-tools-test');
@@ -644,7 +644,29 @@ test('travel tools show calculator results and surface new weather warnings',asy
   submit('currency-form',{amount:'100',rate:'0.92'});assert.match(currency.textContent,/92/);
   submit('split-form',{amount:'120',tip:'15',people:'3'});assert.match(split.textContent,/138\.00.*46\.00/);
   await submit('weather-form',{place:'Lisbon'});click('[data-weather-select]',{weatherSelect:'0'});await new Promise(resolve=>setImmediate(resolve));
-  assert.match(center.innerHTML,/1 of 5 trip days/);
+  assert.match(center.innerHTML,/1 of 5 trip days/);assert.match(center.innerHTML,/weather alerts may be incomplete/);
   click('[data-action]',{action:'refresh-weather'});await new Promise(resolve=>setImmediate(resolve));
-  assert.match(center.innerHTML,/New since your last refresh/);assert.match(center.innerHTML,/Thunderstorms forecast/);
+  assert.match(center.innerHTML,/New since your last refresh/);assert.match(center.innerHTML,/Thunderstorms forecast/);assert.match(center.innerHTML,/Europe\/Lisbon/);assert.match(center.innerHTML,/View forecast/);
+});
+
+test('travel alerts open the relevant booking and itinerary day',async t=>{
+  const activity=(key,name,time)=>({key,name,day:1,time,duration:90,cost:0,area:'Center',custom:true});
+  const initial={...structuredClone(defaultTrip),activities:[activity('a','Museum','10:00'),activity('b','Lunch','11:00')],bookings:[{key:'train',name:'Train <ticket>',kind:'transport',status:'cancelled',day:0,time:'',reference:'',notes:'',activityKey:''}],packing:[],expenses:[]};
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),handlers={},app={innerHTML:''},modal={innerHTML:''};
+  let scrolled=false,focused=false;
+  const oldFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=oldFetch;});globalThis.fetch=async()=>{throw new Error('offline');};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'#itinerary':{scrollIntoView(){scrolled=true;}},'#itinerary [data-day="1"]':{focus(){focused=true;}}}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  await import('../app.js?alert-actions-test');
+  assert.match(app.innerHTML,/Cancelled booking: Train &lt;ticket&gt;/);
+  assert.match(app.innerHTML,/data-booking-edit="train"/);
+  assert.match(app.innerHTML,/Schedule conflict: Museum and Lunch/);
+  assert.match(app.innerHTML,/data-alert-day="1"/);
+  const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
+  click('[data-alert-day]',{alertDay:'1'});
+  assert.ok(scrolled && focused);
+  assert.match(app.innerHTML,/Day 2 <span>/);
+  click('[data-booking-edit]',{bookingEdit:'train'});
+  assert.match(modal.innerHTML,/Edit booking/);
+  assert.match(modal.innerHTML,/Train &lt;ticket&gt;/);
 });
