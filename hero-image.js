@@ -4,8 +4,16 @@ export function createHeroImageController({getHero, setBackground=()=>{}, fetchI
   const cache=new Map();
 
   function apply(image) {
-    const hero=getHero(), photo=hero?.querySelector('.hero-image'), credit=hero?.querySelector('.hero-credit'), source=image?.name?hero?.querySelector('.hero-source'):null;
-    if(!photo || !credit || !image)return;
+    const hero=getHero(), photo=hero?.querySelector('.hero-image'), credit=hero?.querySelector('.hero-credit');
+    if(!image) {
+      if(photo)photo.hidden=true;
+      if(credit)credit.hidden=true;
+      const source=hero?.querySelector('.hero-source');if(source)source.hidden=true;
+      setBackground(null);
+      return;
+    }
+    if(!photo || !credit)return;
+    const source=image.name?hero?.querySelector('.hero-source'):null;
     const identity=current;
     photo.onload=()=>{if(current!==identity || getHero()!==hero)return;photo.hidden=false;credit.hidden=false;if(source)source.hidden=!image.name;setBackground(image.url);};
     photo.onerror=()=>{if(current!==identity || getHero()!==hero)return;photo.hidden=true;credit.hidden=true;if(source)source.hidden=true;setBackground(null);};
@@ -16,8 +24,8 @@ export function createHeroImageController({getHero, setBackground=()=>{}, fetchI
   function update(destination, source='wikipedia') {
     const name=String(destination || '').trim(), identity=`${source}:${name}`;
     if(!getHero())return;
-    if(identity!==current){request?.abort();request=null;current=identity;setBackground(null);}
-    if(!name)return;
+    if(identity!==current){request?.abort();request=null;current=identity;setBackground(null,{preserve:true});}
+    if(!name){setBackground(null);return;}
     if(cache.has(identity)){apply(cache.get(identity));return;}
     if(request)return;
     const controller=new AbortController();request=controller;
@@ -52,6 +60,6 @@ export function createHeroImageController({getHero, setBackground=()=>{}, fetchI
       request=null;if(image || source==='wikipedia')cache.set(identity,image);else {const status=getHero()?.querySelector('.hero-status');if(status)status.textContent=failed?'Could not load a photo. Check your provider key by signing in again.':'No destination photo found.';}apply(image);
     })();
   }
-  update.reset=()=>{request?.abort();request=null;current='';cache.clear();setBackground(null);};
+  update.reset=()=>{request?.abort();request=null;current='';cache.clear();setBackground(null,{preserve:true});};
   return update;
 }
