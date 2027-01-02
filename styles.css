@@ -240,3 +240,103 @@ body:before{filter:grayscale(1)}
 .assistant-card{background:linear-gradient(145deg,#ffffff16,#111111b3 68%)}
 .modal{background:linear-gradient(150deg,#292929,#121212 65%);box-shadow:inset 0 1px 0 #ffffff18,0 25px 80px #000000aa}
 .hero{border:1px solid #ffffff26}
+
+/* A travel journal palette: deep pine, parchment and sun-warmed accents. */
+:root{background:#172b27;color:#f8f3e8}
+body{background:#172b27}
+body:before{background:radial-gradient(ellipse at 80% 0%,#405e4c 0,transparent 45%),radial-gradient(ellipse at 30% 60%,#263d32 0,transparent 50%);opacity:.65;filter:none}
+.sidebar{background:#10231f;border-color:#ffffff18}
+.sidebar .brand-mark{background:#e9b96e;color:#23352c;box-shadow:none}
+.sidebar .brand-dot,.eyebrow span{color:#e9b96e}
+.sidebar .workspace{background:#ffffff08;border-color:#d9e2cf2e}
+.sidebar .workspace-icon{background:#e9b96e20;color:#f0c78c}
+.sidebar .nav-label,.sidebar .workspace b{color:#b0c0ae}
+.sidebar .nav-link,.sidebar .nav-link svg{color:#bdc9bb}
+.sidebar .nav-link:hover{background:#ffffff10;color:#fff9eb}
+.sidebar .nav-link.active{background:#e9b96e1c;border-color:#e9b96e3b;color:#fff9eb}
+.sidebar .nav-link.active svg{color:#f0c78c}
+.sidebar .nav-link.active:before{background:#e9b96e}
+.avatar,.top-avatar{background:#e2b782;color:#26372c}
+.topbar{background:#172b27d9;border-color:#ffffff18}
+.breadcrumbs,.top-actions{color:#c2cfc0}
+.breadcrumbs strong{color:#f8f3e8}
+.saved-dot,.online{background:#b6d29d;box-shadow:0 0 0 3px #b6d29d25}
+.page-heading h1,.section-title h2,.dashboard-group-heading h2,.hero h2{font-family:'DM Serif Display',Georgia,serif;font-weight:400;letter-spacing:-.02em}
+.page-heading h1{font-size:clamp(32px,3vw,43px);line-height:1.14;color:#fff9ef}
+.page-heading h1 span{color:#d7c6a8}
+.page-heading p,.section-title p,.day-heading p,.dashboard-group-heading p{color:#c5d1c2}
+.eyebrow{color:#e8bd80}
+.button{border-radius:9px}
+.button-primary{background:#e9b96e;border-color:#e9b96e;color:#21352b;box-shadow:0 5px 18px #0a191329}
+.button-primary:hover{background:#f4ca8d;border-color:#f4ca8d}
+.button-outline{background:#ffffff09;border-color:#e2ead633;color:#f9f4e9;box-shadow:none}
+.button-outline:hover{background:#ffffff16;border-color:#e9b96e99}
+:is(button,a,input,select,textarea,summary):focus-visible{outline-color:#f5c987}
+.hero{height:300px;border-color:#eee4cb2e;background:#365244;box-shadow:0 18px 45px #0b1b154d}
+.hero-image,.activity-card img{filter:none}
+.hero::after{background:linear-gradient(90deg,rgba(17,39,31,.86),rgba(17,39,31,.16) 78%),linear-gradient(0deg,rgba(13,30,23,.54),transparent 65%)}
+.hero h2{font-size:clamp(40px,4vw,58px);line-height:1.05;color:#fffaf0}
+.hero-tag{background:#18332acc;border-color:#f5e5c64d;color:#fff8e9}
+.hero-tag span{color:#f1c783}
+.hero-index{background:#19362dbb}
+.metrics,.activity-card,.assistant-card,.budget-card,.details-card,.packing-card,.expense-card,.bookings-card,.weather-card,.alert-center,.tool-card,.empty-state{background:#294138;border-color:#dbe7ce26;box-shadow:0 12px 30px #0a1a1426}
+.metrics{background:#263e34}
+.metric+.metric{border-color:#dbe7ce20}
+.metric small,.detail-row small,.alternative small{color:#bed0b8}
+.metric strong{color:#fff9ed}
+.metric em{color:#c2d0bd}
+.lavender{background:#d3a47624;color:#f0c596}
+.peach{background:#d17f6029;color:#efb59d}
+.mint{background:#9cbd8b29;color:#c0d9ad}
+.yellow{background:#e9b96e29;color:#f1cd91}
+.section-title h2,.dashboard-group-heading h2,.day-heading h3{color:#fff9ed}
+.section-title h2 span{color:#e9b96e}
+.day-tab{background:#ffffff08;border-color:#dbe7ce2b;color:#e7eee1;box-shadow:none}
+.day-tab:hover{background:#ffffff14}
+.day-tab span{color:#b5c7b3}
+.day-tab.selected{background:#e9b96e;color:#20362c;border-color:#e9b96e;box-shadow:inset 0 -3px #bf8546}
+.day-tab.selected span{color:#425646}
+.day-count{background:#ffffff0b;border-color:#dbe7ce2b;color:#e6eee0}
+.day-cost{border-color:#e9b96e60;color:#f1d09c}
+.time-column i{background:#e9b96e;box-shadow:0 0 0 4px #e9b96e24}
+.time-column:after{border-color:#a6bba26b}
+.time-column span,.activity-meta,.travel-time,.backup,.activity-info p{color:#c1cfc0}
+.activity-card:hover{background:#304b3f;border-color:#e9b96e70}
+.activity-card img{background:#3b5547}
+.category{background:#e9b96e22;color:#f2d09f}
+.activity-cost{color:#e8d1aa}
+.backup svg,.travel-time svg,.route-note svg,.text-button,.backup button{color:#ebc58e}
+.assistant-card{background:#344b3e;border-color:#e4c48c45}
+.assistant-icon,.chat-form button,.packing-form button{background:#e9b96e;color:#20362c}
+.assistant-intro,.assistant-heading p{color:#d5dfcf}
+.assistant-intro span{color:#edc287}
+.suggestions button{background:#18312880;border-color:#dbe7ce26;color:#f4f2e6}
+.chat-form,.packing-form{background:#142b22;border-color:#dbe7ce33}
+.chat-message{background:#e9b96e24;color:#fff8ea}
+.chat-message.user{background:#ffffff13;color:#f1f5ec}
+.round-icon,.detail-icon{background:#e9b96e20;color:#f0c78c}
+.progress span{background:#e9b96e}
+.purple{background:#e0b077}.orange{background:#d78265}.green{background:#9fc293}
+.packing-progress{accent-color:#e9b96e}
+.packing-progress::-webkit-progress-value{background:#e9b96e}
+.packing-progress::-moz-progress-bar{background:#e9b96e}
+.packing-item input,.check-options input,.ai-idea input{accent-color:#e9b96e}
+.daily-breakdown,.rebuild-report{background:#e9b96e14;border-color:#e9b96e40}
+.daily-breakdown>span{color:#eac894}
+.alert-center{border-left:3px solid #e9b96e}
+.modal{background:#21392f;border-color:#dbe7ce38}
+.identity-modal{--identity-accent:#efc58a;--identity-muted:#d0dbcd;--identity-line:#dbe7ce38;background:#21392f}
+.account-boarding,.profile-banner{background:#365346}
+.account-switch{background:#172b24}
+.account-switch [aria-current="true"]{background:#496350}
+.profile-interests label:has(input:checked){background:#496350;border-color:#e9b96e}
+.form-grid input:not([type=checkbox]),.form-grid select,.form-grid textarea,.tool-form input,.weather-search input,.record-filter select{background:#142b22;border-color:#dbe7ce40}
+.form-grid select option{background:#21392f}
+footer span,footer b{color:#e9b96e}
+@media(max-width:900px){.metric:nth-child(3),.metric:nth-child(4){border-color:#dbe7ce20}}
+@media(max-width:600px){
+  .page-heading h1{font-size:30px}
+  .heading-actions{max-width:none;justify-content:flex-start}
+  .hero{height:auto;min-height:240px}
+  .hero h2{font-size:38px}
+}
