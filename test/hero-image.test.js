@@ -72,3 +72,22 @@ test('signed in AI lookup displays Wikimedia attribution',async()=>{
   assert.equal(view.photo.src,'https://upload.wikimedia.org/kyoto.jpg');
   assert.equal(view.credit.textContent,'Photo credits · Kyoto');
 });
+
+test('background follows loaded photos and clears on destination changes and failures',async()=>{
+  let view=hero();const backgrounds=[];
+  const update=createHeroImageController({getHero:()=>view,setBackground:url=>backgrounds.push(url),fetchImpl:async()=>page('lisbon')});
+  update('Lisbon');await tick();
+  const oldPhoto=view.photo;
+  oldPhoto.onload();
+  assert.deepEqual(backgrounds,[null,'https://upload.wikimedia.org/lisbon.jpg']);
+  view=hero();update('Kyoto');
+  assert.equal(backgrounds.at(-1),null);
+  oldPhoto.onload();
+  assert.equal(backgrounds.at(-1),null);
+  await tick();view.photo.onload();
+  assert.equal(backgrounds.at(-1),'https://upload.wikimedia.org/lisbon.jpg');
+  view.photo.onerror();
+  assert.equal(backgrounds.at(-1),null);
+  update.reset();
+  assert.equal(backgrounds.at(-1),null);
+});

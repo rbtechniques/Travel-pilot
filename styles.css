@@ -446,3 +446,37 @@ footer{border-color:#c6cec0;color:#526457}footer span,footer b{color:#365d42}
 .hero-attribution{background:transparent;padding:0}
 .hero-attribution:has(a:not([hidden])),.hero-status:not(:empty){background:#18392e;padding:4px 7px}
 .hero-status:not(:empty){max-width:70%;line-height:1.4}
+
+/* Destination backdrop and translucent surfaces. */
+:root{background:#dbe4da}
+body{background:#dbe4da}
+.destination-backdrop{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:#dbe4da}
+.destination-backdrop img{width:100%;height:100%;object-fit:cover;object-position:center}
+.destination-backdrop::after{content:"";position:absolute;inset:0;background:rgba(235,242,232,.67)}
+#app,#modal-root{position:relative;z-index:1}
+.sidebar{background:rgba(18,48,39,.82);border-color:#ffffff38;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+.sidebar .workspace,.sidebar .nav-link.active{background:#ffffff1c;border-color:#ffffff30}
+.topbar{background:rgba(245,249,243,.72);border-color:#ffffff88;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.button-outline,.sidebar-toggle{background:rgba(255,255,255,.62);border-color:#849b8a;color:#203e2d;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.button-outline:hover,.sidebar-toggle:hover{background:rgba(255,255,255,.88);border-color:#577263}
+.hero{border:1px solid #ffffff80;border-radius:18px;box-shadow:0 14px 36px #1c392426}
+.hero-content{background:rgba(18,48,39,.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.hero-attribution:has(a:not([hidden])),.hero-status:not(:empty){background:rgba(18,48,39,.83);border-radius:6px}
+.alert-center,.assistant-card,.budget-card,.details-card,.packing-card,.expense-card,.bookings-card,.weather-card,.tool-card,.activity-card,.empty-state{background:rgba(250,252,247,.82);border:1px solid rgba(255,255,255,.85);border-radius:16px;box-shadow:0 10px 30px #213d2b16;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.alert-center,.assistant-card,.budget-card,.details-card,.packing-card,.expense-card,.bookings-card,.weather-card,.tool-card{padding:22px}
+.activity-card{padding:12px}
+.activity-card:hover{background:rgba(255,255,255,.91);border-color:#c1d3c2}
+.activity-card img{border-radius:9px}
+.day-tab,.day-count,.day-cost,.suggestions button{background:rgba(250,252,247,.75);border-color:#c0d1c1;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.day-tab:hover,.suggestions button:hover{background:rgba(255,255,255,.9)}
+.day-tab.selected{background:#294f3b;border-color:#294f3b}
+.chat-form,.packing-form,.tool-form input,.weather-search input,.record-filter select{background:rgba(255,255,255,.85)}
+.daily-breakdown,.rebuild-report,.removal-notice{background:rgba(243,248,237,.85);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.modal-backdrop{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.modal,.identity-modal{background:rgba(27,56,45,.94);border:1px solid #ffffff45;box-shadow:0 24px 70px #0b241c80;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+:where(button,a,input,select,textarea,summary):focus-visible{outline-color:#254c3a}
+.sidebar :where(button,a):focus-visible,.modal :where(button,a,input,select,textarea,summary):focus-visible,.hero a:focus-visible{outline-color:#fff}
+@media(max-width:600px){.sidebar{background:rgba(18,48,39,.96)}.alert-center,.assistant-card,.budget-card,.details-card,.packing-card,.expense-card,.bookings-card,.weather-card,.tool-card{padding:18px}.hero-content{padding:18px 22px 24px}}
+/* Text outside panels remains legible even over the darkest parts of a photo. */
+.page-heading p,.section-title p,.day-heading p,.dashboard-group-heading p,.time-column span,.backup,.travel-time,.route-note,footer{color:#1c382a}
+.backup button,.backup svg,.travel-time svg,.route-note svg,footer span,footer b{color:#173d29}
