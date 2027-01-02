@@ -32,6 +32,20 @@ export function createTravelServer({env=process.env,fetchImpl=fetch,inventoryClo
   let inFlight=0, recent=[];
   const accounts=createAccounts({env,fetchImpl});
   const inventory=createInventory({env,fetchImpl,clock:inventoryClock});
+  let timer, schedulerRunning=false, schedulerPending=false, schedulerActive=false;
+  async function wakeScheduler() {
+    if(!schedulerActive)return;
+    schedulerPending=true;
+    if(schedulerRunning)return;
+    schedulerRunning=true;
+    try {
+      while(schedulerPending && schedulerActive) {
+        schedulerPending=false;
+        try {await inventory.tick();}
+        catch {console.error('TravelPilot could not check due inventory watches.');}
+      }
+    } finally {schedulerRunning=false;}
+  }
   const server=createServer({requestTimeout:20000,headersTimeout:10000}, async (req,res) => {
     let pathname, url;
     try { url=new URL(req.url,'http://localhost');pathname=url.pathname; }
@@ -41,6 +55,7 @@ export function createTravelServer({env=process.env,fetchImpl=fetch,inventoryClo
       try {
         const response=await inventory.handle(req,pathname,accounts.getEmail(req));
         if(response.status===413)res.setHeader('Connection','close');
+        if(response.status===200 && ['/api/inventory/create','/api/inventory/update','/api/inventory/resume'].includes(pathname))void wakeScheduler();
         return json(res,response.status,response.body);
       } catch {return json(res,503,{error:'inventory_unavailable'});}
     }
@@ -105,14 +120,13 @@ export function createTravelServer({env=process.env,fetchImpl=fetch,inventoryClo
     } catch { res.writeHead(404);res.end('Not found'); }
   });
   if(scheduleInventory) {
-    let interval;
     server.on('listening',()=>{
-      const tick=()=>inventory.tick().catch(()=>console.error('TravelPilot could not check due inventory watches.'));
-      interval=setInterval(tick,30000);
-      interval.unref();
-      tick();
+      schedulerActive=true;
+      timer=setInterval(wakeScheduler,30000);
+      timer.unref();
+      void wakeScheduler();
     });
-    server.on('close',()=>clearInterval(interval));
+    server.on('close',()=>{schedulerActive=false;clearInterval(timer);});
   }
   return server;
 }

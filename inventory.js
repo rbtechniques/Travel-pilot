@@ -6,7 +6,7 @@ import { createInventoryFeeds, dateKey, inventoryQuery, validPrice } from './inv
 
 const intervals=[1,6,24], minute=60000, hour=60*minute;
 const idPattern=/^[0-9a-f-]{36}$/;
-const actions=['search','create','pause','resume','check','remove','read'];
+const actions=['search','create','update','pause','resume','check','remove','read'];
 const result=(status,error)=>({status,body:{error}});
 const ok=body=>({status:200,body});
 
@@ -118,7 +118,7 @@ export function createInventory({env,fetchImpl,clock=Date.now}) {
         const best=report?.offers[0];
         watch.status=report?.status ?? response.body.error;
         watch.lastAttemptAt=now;
-        watch.nextAt=now+watch.intervalHours*hour;
+        watch.nextAt=now+(report ? watch.intervalHours*hour : 5*minute);
         if(best) {
           const quote={...best,source:report.source,observedAt:report.observedAt};
           const below=best.amount<=watch.target;
@@ -164,15 +164,41 @@ export function createInventory({env,fetchImpl,clock=Date.now}) {
     }));
     const input=await readInput(req);
     if(input.status!==200)return input;
-    const {query:raw,target,intervalHours,id}=input.body;
-    if(action==='search' || action==='create') {
+    const {query:raw,target,intervalHours,id,revision}=input.body;
+    if(action==='search' || action==='create' || action==='update') {
       const query=inventoryQuery(raw,clock());
       if(!query)return result(400,'invalid_search');
       if(!feedAvailable(query))return result(503,'feed_unavailable');
       if(action==='search')return lookup(owner,query);
       if(!validPrice(target) || !intervals.includes(intervalHours))return result(400,'invalid_target');
+      if(action==='update' && (typeof id!=='string' || !idPattern.test(id) || !Number.isSafeInteger(revision) || revision<0))return result(400,'invalid_request');
       return store(state=>{
         const owned=state.watches.filter(watch=>watch.owner===owner);
+        if(action==='update') {
+          const watch=owned.find(item=>item.id===id);
+          if(!watch)return result(404,'watch_not_found');
+          if(watch.revision!==revision)return result(409,'watch_changed');
+          if(owned.some(item=>item.id!==id && item.target===target && JSON.stringify(item.query)===JSON.stringify(query)))return result(409,'watch_exists');
+          const criteriaChanged=JSON.stringify(watch.query)!==JSON.stringify(query);
+          const targetChanged=watch.target!==target;
+          const intervalChanged=watch.intervalHours!==intervalHours;
+          if(!criteriaChanged && !targetChanged && !intervalChanged)return ok({watch:publicRecord(watch)});
+          Object.assign(watch,{query,target,intervalHours,revision:watch.revision+1});
+          if(criteriaChanged) {
+            watch.quote=null;
+            watch.lastAttemptAt=null;
+            watch.status='pending';
+          }
+          if(criteriaChanged || targetChanged) {
+            watch.below=false;
+            watch.nextAt=clock();
+          } else if(watch.lastAttemptAt!==null) {
+            // Preserve the shorter retry schedule after a failed check.
+            const regular=watch.lastAttemptAt+intervalHours*hour;
+            watch.nextAt=['provider_unavailable','feed_unavailable'].includes(watch.status)?Math.min(watch.nextAt,regular):regular;
+          }
+          return ok({watch:publicRecord(watch)});
+        }
         if(owned.length>=20)return result(409,'watch_limit');
         if(state.watches.length>=250)return result(503,'inventory_capacity');
         if(owned.some(watch=>watch.target===target && JSON.stringify(watch.query)===JSON.stringify(query)))return result(409,'watch_exists');

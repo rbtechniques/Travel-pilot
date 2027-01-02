@@ -78,6 +78,13 @@ test('PHP and MySQL store isolated workspaces and reject stale saves', {skip:!da
     const owner=await (await fetch(endpoint('inventory'),{headers:{Cookie:cookie}})).json();
     assert.equal(owner.watches.length,1);
     assert.equal(owner.alerts[0].quote.amount,150);
+    const change={id:owner.watches[0].id,revision:owner.watches[0].revision,query:{...query,destination:'Osaka'},target:175,intervalHours:6};
+    assert.equal((await post('inventory/update',change,second)).status,404);
+    assert.equal((await post('inventory/update',change,cookie)).status,200);
+    assert.equal((await post('inventory/update',change,cookie)).status,409);
+    const updated=await (await fetch(endpoint('inventory'),{headers:{Cookie:cookie}})).json();
+    assert.equal(updated.watches[0].query.destination,'Osaka');
+    assert.equal(updated.alerts[0].query.destination,'Kyoto');
     const other=await (await fetch(endpoint('inventory'),{headers:{Cookie:second,'X-TravelPilot-Inventory-Owner':'fixture:1'}})).json();
     assert.deepEqual(other.watches,[]);
     assert.deepEqual(other.alerts,[]);
