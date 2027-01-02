@@ -193,7 +193,13 @@ The assistant answers a limited set of questions using local rules and the saved
 
 Sign in and open **Live inventory & price watches**. Choose a connected source, enter your dates and travelers, then use **Search live prices** or save a watch with a target and check frequency. Quotes are shown in the requested currency with the source and check time. Confirm the final price and availability with the supplier. The itinerary, bookings, budget estimates, and AI answers are separate from this feature.
 
-Watches are private to your account across trips. The server checks them every 1, 6, or 24 hours, starting on its next pass. It stores an in-app alert when a matching total first meets your target or goes above your target and later meets it again. Empty results and provider errors do not rearm an alert. You can check a watch manually, pause it, or remove it and its alerts. Watches stop after their travel date (UTC); the latest 50 alerts are retained per account. No browser tab needs to stay open, and no email or push notification is sent.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:999223247528ceff1be27f7d127985d8935d23394af620e70c62614a8df5eb0e -->
+
+Watches are private to your account across trips. The server checks them every 1, 6, or 24 hours. New and resumed watches are checked promptly. If a supplier fails, the server retries after five minutes. An in-app alert is stored when a matching total first meets your target or goes above your target and later meets it again. Empty results and provider errors do not rearm an alert. Select **Edit** to change the search, target, or frequency, including dates for an ended watch. Changing the search or target starts a new alert comparison; earlier alerts remain in your history. You can also check a watch manually, pause it, or remove it and its alerts. Watches stop after their travel date (UTC); the latest 50 alerts are retained per account. No browser tab needs to stay open, and no email or push notification is sent.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ### Configure live suppliers
 

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 function proxyInventory(array $config, string $route, string $method): void {
-    if (!preg_match('~^inventory(?:/(?:search|create|pause|resume|check|remove|read))?$~D',$route)) respond(404,['error'=>'invalid_request']);
+    if (!preg_match('~^inventory(?:/(?:search|create|update|pause|resume|check|remove|read))?$~D',$route)) respond(404,['error'=>'invalid_request']);
     if ($method!==($route==='inventory'?'GET':'POST')) respond(405,['error'=>'method_not_allowed']);
     if (!isset($_SESSION['user_id'])) respond(401,['error'=>'sign_in_required']);
     $url=$config['inventory_url'] ?? '';
