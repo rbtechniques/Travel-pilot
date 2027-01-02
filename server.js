@@ -89,7 +89,7 @@ export function createTravelServer({env=process.env,fetchImpl=fetch,inventoryClo
       if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return json(res,415,{error:'expected_json'});
       if (Number(req.headers['content-length'])>bodyLimit) return json(res,413,{error:'request_too_large'});
 
-      let input, planning=false, alternatives=false;
+      let input, planning=false, alternatives=false, tripSetup=false;
       try {
         const chunks=[];
         let size=0;
@@ -102,9 +102,10 @@ export function createTravelServer({env=process.env,fetchImpl=fetch,inventoryClo
           chunks.push(chunk);
         }
         const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        if(body?.mode && !['plan','alternatives'].includes(body.mode))return json(res,400,{error:'invalid_request'});
+        if(body?.mode && !['plan','alternatives','trip-setup'].includes(body.mode))return json(res,400,{error:'invalid_request'});
         alternatives=body?.mode==='alternatives';
-        planning=body?.mode==='plan' || alternatives;
+        tripSetup=body?.mode==='trip-setup';
+        planning=body?.mode==='plan' || alternatives || tripSetup;
         input=planning?planInput(body):assistantInput(body);
       } catch { return json(res,400,{error:'invalid_request'}); }
       if (!input) return json(res,400,{error:'invalid_request'});
@@ -115,7 +116,8 @@ export function createTravelServer({env=process.env,fetchImpl=fetch,inventoryClo
       inFlight++;
       recent.push(now);
       try {
-        const answer=await answerWithAI({input,apiKey:requestKey,model:requestModel,provider,fetchImpl,planning,alternatives});
+        const answer=await answerWithAI({input,apiKey:requestKey,model:requestModel,provider,fetchImpl,planning,alternatives,tripSetup});
+        if(tripSetup)return json(res,200,{proposal:answer.proposal,travelCosts:answer.travelCosts});
         return json(res,200,planning?{proposal:answer}:{answer});
       } catch(error) { return json(res,502,{error:error instanceof ProviderError?error.code:'ai_unavailable'}); }
       finally { inFlight--; }

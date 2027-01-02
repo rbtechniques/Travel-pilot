@@ -1,3 +1,18 @@
+export async function fetchSuggestionImage(query,fetchImpl=fetch) {
+  const search=String(query||'').trim().slice(0,300);
+  if(!search)return null;
+  const params=new URLSearchParams({action:'query',generator:'search',gsrsearch:search,gsrnamespace:'0',gsrlimit:'1',prop:'pageimages',piprop:'thumbnail|name',pithumbsize:'480',format:'json',origin:'*'});
+  const response=await fetchImpl(`https://en.wikipedia.org/w/api.php?${params}`,{signal:AbortSignal.timeout(8000),redirect:'error'});
+  if(!response.ok)return null;
+  const pages=Object.values((await response.json()).query?.pages || {});
+  const page=pages[0];
+  if(!page?.thumbnail?.source || !page?.pageimage || typeof page.title!=='string')return null;
+  let url;
+  try {url=new URL(page.thumbnail.source);} catch {return null;}
+  if(url.protocol!=='https:' || !['thumb.wikimedia.org','upload.wikimedia.org'].includes(url.hostname))return null;
+  return {url:url.href,credit:`https://en.wikipedia.org/wiki/File:${encodeURIComponent(page.pageimage)}`,title:page.title.slice(0,100)};
+}
+
 // Wikipedia resolves exact destination titles and redirects without guessing a different place.
 export function createHeroImageController({getHero, setBackground=()=>{}, fetchImpl=fetch}) {
   let current='', request=null;

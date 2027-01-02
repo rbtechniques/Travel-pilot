@@ -6,14 +6,15 @@ import { TRIP_STORAGE_KEY, TRIP_LIMIT, TripStorageError, decodeTripStorage, enco
 import { searchLocations, fetchForecast, weatherDescription, weatherAdvisories, freshForecast, locationKey } from './weather.js';
 import { parseProposal, evaluateProposal, evaluateAlternative, makeBackupActivity } from './proposal.js';
 import { assistantContext } from './assistant-context.js';
-import { createHeroImageController } from './hero-image.js';
+import { createHeroImageController, fetchSuggestionImage } from './hero-image.js';
 import { availableSlots, calendarText, backupText, parseBackup } from './portability.js';
 import { defaultTrip, buildItinerary, planItinerary, daysBetween, dateAt, minutes, timeString, travelMinutes, conflicts, totals, dailyTotals, itineraryText, answerQuestion, openingWarnings, previewDelay, expenseTotal, bookingAlerts, bookingMismatches, stayForNight, validTimeZone, tripTimeZone, localDate } from './planner.js';
 
 const $ = (selector, root=document) => root.querySelector(selector);
 const phpMode=globalThis.TRAVELPILOT_PHP===true;
 const apiUrl=path=>phpMode?`./api.php?route=${encodeURIComponent(path.slice(5))}`:path;
-let accountEmail=null, accountSequence=0, tripSelectionMode=false;
+let accountEmail=null, accountSequence=0, tripSelectionMode=false, autoDraftAfterAISetup=false, pendingTripRoute=null, suggestionImageObserver=null;
+const suggestionImageCache=new Map(), suggestionImageRequests=new Map();
 const selectedTripIds=new Set();
 let visibleDestinationBackground=null, destinationBackgroundSequence=0, destinationBackgroundTimer=null;
 function setDestinationBackground(url,{preserve=false}={}) {
@@ -190,7 +191,7 @@ function persistTrip(next,nextWorkspace=workspace) {
   undoRemoval=null;
   trip=next;workspace=nextWorkspace;lastGoodTrip=structuredClone(next);lastGoodWorkspace=nextWorkspace?structuredClone(nextWorkspace):null;
 }
-const save=()=>{latestRebuildReport=null;undoActivities=null;persistTrip(trip);};
+const save=()=>{if(trip.travelCosts && lastGoodTrip && (trip.boarding!==lastGoodTrip.boarding || trip.destination!==lastGoodTrip.destination || trip.transport!==lastGoodTrip.transport || trip.transportCost!==lastGoodTrip.transportCost))trip={...trip,travelCosts:null,transportUnknown:0};latestRebuildReport=null;undoActivities=null;persistTrip(trip);};
 function storageGuard(fn) { return (...args)=>{ try{const result=fn(...args);return result && typeof result.then==='function'?result.catch(handleStorageError):result;}catch(error){return handleStorageError(error);} }; }
 function handleStorageError(error) {
   if(!(error instanceof TripStorageError))throw error;
@@ -295,10 +296,9 @@ function render() {
   const drafts=discardDashboardDrafts?null:captureDashboardDrafts(), dayScroll=discardDashboardDrafts?0:$('.day-tabs')?.scrollLeft;
   const count=daysBetween(trip.start,trip.end), summary=totals(trip), issues=conflicts(trip.activities), hours=openingWarnings(trip.activities), bookingsNeedingReview=bookingAlerts(trip), mismatchedBookings=bookingMismatches(trip);
   selectedDay=Math.min(selectedDay,count-1);
-  const activities=selectedItems(), unknownCosts=trip.activities.filter(item=>item.cost==null).length;
+  const activities=selectedItems(), unknownCosts=trip.activities.filter(item=>item.cost==null).length+Number(trip.transportUnknown||0);
   if(storageProblem){$('#app').innerHTML=`<main class="storage-error"><h1>Could not load saved trips</h1><p>${escape(storageProblem)} Existing data has not been replaced.</p></main>`;return;}
   if(!hasTrip){
-    const today=localDate(new Date(),Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
     $('#app').innerHTML=`<div class="landing-shell">
       <header class="landing-header"><button class="landing-brand" type="button" data-action="home" aria-label="TravelPilot home"><span class="landing-brand-mark">${icon('plane',20)}</span><span>travelpilot<span>.</span></span></button><nav class="landing-nav" aria-label="Account"><button class="landing-nav-link" type="button" data-action="profile">${icon('plane',16)} Traveller profile</button><button class="landing-account" type="button" data-action="account">${accountEmail?'Account':'Log in / Sign up'}</button></nav></header>
       <main class="landing-main">
@@ -310,10 +310,9 @@ function render() {
               <button class="route-switch" type="button" tabindex="-1" aria-hidden="true">${icon('arrow',17)}</button>
               <label><span>Destination</span><span class="route-field">${icon('pin',18)}<input class="landing-location-input" name="destination" data-location-field="destination" required maxlength="80" autocomplete="off" aria-autocomplete="list" aria-controls="destination-suggestions" placeholder="Where are you going?"><input type="hidden" name="destinationSelected"></span><div class="landing-location-results" id="destination-suggestions" role="listbox" hidden></div></label>
             </div>
-            <div class="route-details"><label><span>Start date</span><input type="date" name="start" required value="${today}"></label><label><span>End date</span><input type="date" name="end" required value="${dateAt(today,3)}"></label><label><span>Trip budget</span><input type="number" name="budget" min="0" max="100000000" step="any" value="1500" required></label><label><span>Travellers</span><input type="number" name="travelers" min="1" max="20" value="1" required></label></div>
-            <input type="hidden" name="timeZone" value="${escape(profile.timeZone)}">
+            <p class="route-next-step">Next: set your dates, budget, travelers, and travel modes.</p>
             <div class="form-error landing-form-error" aria-live="polite"></div>
-            <button class="landing-create" type="submit">Create my trip ${icon('arrow',18)}</button>
+            <button class="landing-create" type="submit">Continue ${icon('arrow',18)}</button>
           </form>
         </section>
         <section class="landing-features" aria-labelledby="feature-title"><div class="landing-section-heading"><p>EVERYTHING IN ONE PLACE</p><h2 id="feature-title">A calmer way to travel</h2></div><div class="landing-feature-grid">
@@ -360,14 +359,14 @@ function render() {
         <section class="dashboard-group" id="travel-plans" aria-labelledby="travel-group-title">
           <div class="dashboard-group-heading"><h2 id="travel-group-title">Your travel plans</h2><p>Keep your stays, transport and reservations together.</p></div>
           <div class="dashboard-cards">
-            <section class="details-card" id="travel"><div class="card-heading"><div><h3>Travel details</h3></div><button class="icon-button" data-action="edit-trip" aria-label="Edit travel details">${icon('edit',16)}</button></div><div class="detail-row"><span class="detail-icon">${icon('bed',17)}</span><div><small>${selectedDay<count-1?`STAYING AT · NIGHT ${selectedDay+1}`:'LAST STAY'}</small><strong>${escape((stayForNight(trip,selectedDay) || stayForNight(trip,selectedDay-1) || {name:trip.hotel}).name)}</strong><p>${selectedDay<count-1 ? `${escape(stayForNight(trip,selectedDay).area)} · ${money(stayForNight(trip,selectedDay).cost)} / night` : 'Checkout day'}</p><button class="text-button stay-manage" data-action="manage-stays">Manage nightly stays</button></div></div><div class="detail-row"><span class="detail-icon">${icon('plane',17)}</span><div><small>GETTING THERE</small><strong>${escape(trip.transport)}</strong><p>${money(trip.transportCost)} estimated</p></div></div></section>
+            <section class="details-card" id="travel"><div class="card-heading"><div><h3>Travel details</h3></div><button class="icon-button" data-action="edit-trip" aria-label="Edit travel details">${icon('edit',16)}</button></div><div class="detail-row"><span class="detail-icon">${icon('bed',17)}</span><div><small>${selectedDay<count-1?`STAYING AT · NIGHT ${selectedDay+1}`:'LAST STAY'}</small><strong>${escape((stayForNight(trip,selectedDay) || stayForNight(trip,selectedDay-1) || {name:trip.hotel}).name)}</strong><p>${selectedDay<count-1 ? `${escape(stayForNight(trip,selectedDay).area)} · ${money(stayForNight(trip,selectedDay).cost)} / night` : 'Checkout day'}</p><button class="text-button stay-manage" data-action="manage-stays">Manage nightly stays</button></div></div><div class="detail-row"><span class="detail-icon">${icon('plane',17)}</span><div><small>GETTING THERE</small><strong>${escape(trip.transport)}</strong><p>${money(trip.transportCost)} estimated${trip.transportUnknown?` + ${trip.transportUnknown} TBD`:''}</p>${trip.travelCosts?`<small>Outbound ${escape(trip.travelCosts.outbound.mode)} · ${trip.travelCosts.outbound.costUSD===null?'TBD':money(trip.travelCosts.outbound.costUSD)} · Return ${escape(trip.travelCosts.return.mode)} · ${trip.travelCosts.return.costUSD===null?'TBD':money(trip.travelCosts.return.costUSD)}</small>`:''}</div></div></section>
             <section class="bookings-card" id="bookings">${bookingMarkup()}</section>
           </div>
         </section>
         <section class="dashboard-group" id="money-spending" aria-labelledby="budget-group-title">
           <div class="dashboard-group-heading"><h2 id="budget-group-title">Money &amp; spending</h2><p>See your estimated costs alongside what you have spent.</p></div>
           <div class="dashboard-cards">
-            <section class="budget-card" id="budget"><div class="card-heading"><div><h3>Budget overview</h3></div><span class="round-icon">${icon('wallet',17)}</span></div><div class="budget-main"><strong>${money(summary.total)}</strong><span>of ${money(trip.budget)} estimated</span></div><div class="progress"><span style="width:${trip.budget?Math.min(100,summary.total/trip.budget*100):(summary.total>0?100:0)}%"></span></div><div class="budget-status">${summary.total<=trip.budget?`${money(trip.budget-summary.total)} remaining from known estimates`:`${money(summary.total-trip.budget)} over budget in known estimates`}</div>${unknownCosts?`<p class="budget-unknown">${unknownCosts} activit${unknownCosts===1?'y has':'ies have'} an unknown cost, excluded from this estimate. <a href="#itinerary">Review itinerary</a></p>`:''}<div class="budget-rows"><div><span><i class="dot purple"></i>Accommodation</span><strong>${money(summary.stay)}</strong></div><div><span><i class="dot orange"></i>Transportation</span><strong>${money(summary.transport)}</strong></div><div><span><i class="dot green"></i>Activities</span><strong>${money(summary.activities)}</strong></div></div></section>
+            <section class="budget-card" id="budget"><div class="card-heading"><div><h3>Budget overview</h3></div><span class="round-icon">${icon('wallet',17)}</span></div><div class="budget-main"><strong>${money(summary.total)}</strong><span>of ${money(trip.budget)} estimated</span></div><div class="progress ${summary.total>trip.budget?'is-over':''}"><span style="width:${trip.budget?Math.min(100,summary.total/trip.budget*100):(summary.total>0?100:0)}%"></span></div><div class="budget-status">${summary.total<=trip.budget?`${money(trip.budget-summary.total)} remaining from known estimates`:'Budget overloaded'}</div>${unknownCosts?'<p class="budget-unknown">Some activities or travel legs have an unknown cost and are excluded from this estimate. <a href="#itinerary">Review itinerary</a></p>':''}<div class="budget-rows"><div><span><i class="dot purple"></i>Accommodation</span><strong>${money(summary.stay)}</strong></div><div><span><i class="dot orange"></i>Transportation</span><strong>${money(summary.transport)}</strong></div><div><span><i class="dot green"></i>Activities</span><strong>${money(summary.activities)}</strong></div></div></section>
             <section class="expense-card">${expenseMarkup()}</section>
           </div>
         </section>
@@ -610,7 +609,7 @@ function setProfileKey(data) {
   if(!['openai','anthropic','gemini'].includes(provider) || !/^[!-~]{16,256}$/.test(key) || (provider==='openai' && !/^sk-[A-Za-z0-9_-]{16,253}$/.test(key)) || (model && !/^[A-Za-z0-9._:-]{1,100}$/.test(model))){$('.key-error').textContent='Enter a valid provider key and model name.';return;}
   profileProvider=provider;profileModel=model;
   pendingAnswer?.abort();pendingAnswer=null;pendingPlan?.abort();pendingPlan=null;pendingProposal=null;
-  profileApiKey=key;profileKeyFromAccount=false;aiAccessCode='';aiUseProfile=true;$('#modal-root').innerHTML='';updateAssistant();
+  profileApiKey=key;profileKeyFromAccount=false;aiAccessCode='';aiUseProfile=true;$('#modal-root').innerHTML='';updateAssistant();startAutoDraftAfterAISetup();
 }
 
 function manageStays() {
@@ -633,14 +632,19 @@ function changeStay(data, reset=false) {
 function resetTripSession() {
   discardDashboardDrafts=true;undoRemoval=null;bookingDayFilter='all';expenseDayFilter='all';
   pendingAnswer?.abort();pendingAnswer=null;pendingPlan?.abort();pendingPlan=null;pendingProposal=null;
-  pendingImport=null;importSequence++;messages=[];assistantPromptsOpen=true;aiAccessCode='';aiUseProfile=false;selectedDay=0;latestRebuildReport=null;undoActivities=null;clearWeatherState();
+  pendingImport=null;importSequence++;messages=[];assistantPromptsOpen=true;aiAccessCode='';aiUseProfile=false;autoDraftAfterAISetup=false;pendingTripRoute=null;selectedDay=0;latestRebuildReport=null;undoActivities=null;clearWeatherState();
 }
 function tripList() {
   if(!hasTrip)return [];
   return [{id:workspace?.activeId || 'current',trip,active:true},...(workspace?.others || []).map(entry=>({...entry,active:false}))];
 }
-let tripManagementEventsBound=false;
-function handleTripManagementClick(e) {
+let modalActionEventsBound=false;
+function startAutoDraftAfterAISetup() {
+  if(!autoDraftAfterAISetup || !aiEnabled())return;
+  autoDraftAfterAISetup=false;
+  void generateIdeas(profile.aiPreferences,'',{replacePlan:true,tripSetup:true});
+}
+function handleModalActionClick(e) {
   const checkbox=e.target.closest('[data-trip-multi-select]');
   if(checkbox) {
     const id=checkbox.dataset.tripMultiSelect;
@@ -649,6 +653,14 @@ function handleTripManagementClick(e) {
     return;
   }
   const action=e.target.closest('[data-action]')?.dataset.action;
+  if(action==='setup-ai-trip-draft'){autoDraftAfterAISetup=true;enableAI();return;}
+  if(action==='use-profile-key' && autoDraftAfterAISetup){setTimeout(startAutoDraftAfterAISetup,0);return;}
+  if(action==='keep-starter-plan'){closeModal();return;}
+  if(action==='retry-ai-draft'){
+    if(!aiEnabled()){autoDraftAfterAISetup=true;enableAI();return;}
+    void generateIdeas(profile.aiPreferences,'',{replacePlan:true,tripSetup:Boolean(trip.travelCosts)});return;
+  }
+  if(action==='back-trip-route'){newTripForm();return;}
   if(action==='start-trip-selection') {
     if(tripList().length<2)return;
     tripSelectionMode=true;selectedTripIds.clear();manageTrips();return;
@@ -658,15 +670,16 @@ function handleTripManagementClick(e) {
   if(action==='cancel-selected-trip-delete'){manageTrips();return;}
   if(e.target.closest('[data-confirm-selected-trip-delete]'))deleteSelectedTrips();
 }
-function bindTripManagementEvents() {
+function bindModalActionEvents() {
   const root=$('#modal-root');
-  if(!tripManagementEventsBound && root?.addEventListener) {
-    root.addEventListener('click',storageGuard(handleTripManagementClick));
-    tripManagementEventsBound=true;
+  if(!modalActionEventsBound && root?.addEventListener) {
+    root.addEventListener('click',storageGuard(handleModalActionClick));
+    root.addEventListener('submit',storageGuard(e=>{if(e.target.id==='ai-form')setTimeout(startAutoDraftAfterAISetup,0);}));
+    modalActionEventsBound=true;
   }
 }
 function manageTrips({focusTripId=null}={}) {
-  bindTripManagementEvents();
+  bindModalActionEvents();
   const trips=tripList();
   const selectedCount=trips.filter(entry=>selectedTripIds.has(entry.id)).length;
   const rows=trips.map(entry=>`<div class="trip-list-item"><div><strong>${escape(entry.trip.destination || 'Untitled trip')}</strong><small>${escape(entry.trip.start)} – ${escape(entry.trip.end)}${entry.active?' · Current':''}</small></div>${tripSelectionMode?`<input class="trip-selection-checkbox" type="checkbox" data-trip-multi-select="${escape(entry.id)}" aria-label="Select ${escape(entry.trip.destination || 'trip')}" ${selectedTripIds.has(entry.id)?'checked':''}>`:entry.active?'<span class="trip-current">Current</span>':`<button class="button button-outline" data-trip-select="${escape(entry.id)}">Open</button>`}${!tripSelectionMode&&trips.length>1?`<button class="trip-delete" data-trip-delete="${escape(entry.id)}" aria-label="Delete ${escape(entry.trip.destination || 'trip')}">${icon('close',15)}</button>`:''}</div>`).join('');
@@ -677,19 +690,48 @@ function manageTrips({focusTripId=null}={}) {
   if(focusTripId) [...(document.querySelectorAll?.('[data-trip-multi-select]') || [])].find(input=>input.dataset.tripMultiSelect===focusTripId)?.focus();
 }
 function newTripForm() {
-  const today=localDate(new Date(),Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
-  modal('Plan a new trip', `<p class="modal-subtitle">Start a separate itinerary. Your current trip stays on this device. Reload any other open TravelPilot tabs first.</p><form id="new-trip-form"><div class="form-grid"><label>Boarding city<input name="boarding" required maxlength="80" placeholder="e.g. Toronto, Canada" value="${escape(profile.homeCity)}"></label><label>Destination<input name="destination" required maxlength="80" placeholder="e.g. Kyoto, Japan"></label><label>Start date<input type="date" name="start" required value="${today}"></label><label>End date<input type="date" name="end" required value="${dateAt(today,3)}"></label><output class="form-hint wide" id="trip-dates-hint" aria-live="polite">${tripLengthHint(today,dateAt(today,3))}</output><label>Trip budget ($)<input type="number" name="budget" min="0" max="100000000" step="any" value="1500" required></label><label>Travelers<input type="number" name="travelers" min="1" max="20" value="1" required></label><label class="wide">Trip timezone <span class="optional">optional, blank uses device timezone</span><input name="timeZone" maxlength="100" placeholder="e.g. Asia/Tokyo" value="${escape(profile.timeZone)}"><small class="timezone-help">Check this matches your destination.</small></label><fieldset class="wide"><legend>Interests</legend><div class="check-options">${PROFILE_INTERESTS.map(v=>`<label><input type="checkbox" name="interests" value="${v}" ${profile.interests.includes(v)?'checked':''}> ${v}</label>`).join('')}</div></fieldset></div><div class="form-error" aria-live="polite"></div><div class="modal-actions"><button type="button" class="button button-outline" data-action="manage-trips">Back</button><button class="button button-primary">Create trip ${icon('arrow',16)}</button></div></form>`);
+  modal('Plan a new trip', `<p class="modal-subtitle">Start with your route. Your current trip stays on this device.</p><form id="new-trip-form"><div class="form-grid"><label>Boarding city<input name="boarding" required maxlength="80" placeholder="e.g. Toronto, Canada" value="${escape(pendingTripRoute?.boarding || profile.homeCity)}"></label><label>Destination<input name="destination" required maxlength="80" placeholder="e.g. Kyoto, Japan" value="${escape(pendingTripRoute?.destination || '')}"></label><p class="expense-note wide">Include the country name so TravelPilot can show appropriate transport options.</p></div><div class="form-error" aria-live="polite"></div><div class="modal-actions"><button type="button" class="button button-outline" data-action="manage-trips">Back</button><button class="button button-primary">Continue ${icon('arrow',16)}</button></div></form>`);
+}
+function sameRouteCountry(boarding,destination) {
+  const country=value=>String(value||'').split(',').map(part=>part.trim()).filter(Boolean).pop()?.toLowerCase()||'';
+  return Boolean(country(boarding) && country(boarding)===country(destination));
+}
+function tripModeOptions(boarding,destination) {
+  return sameRouteCountry(boarding,destination)?[['flight','Airplane'],['train','Train'],['bus','Bus']]:[['flight','Airplane']];
+}
+function tripDetailsForm() {
+  if(!pendingTripRoute)return;
+  const {boarding,destination}=pendingTripRoute,today=localDate(new Date(),Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'),modes=tripModeOptions(boarding,destination);
+  const options=modes.map(([value,label])=>`<option value="${value}">${label}</option>`).join('');
+  modal('Trip details', `<p class="modal-subtitle">${escape(boarding)} → ${escape(destination)}. Add the trip details and choose transport for each direction.</p><form id="new-trip-form"><div class="form-grid"><label>Start date<input type="date" name="start" required value="${today}"></label><label>Days away<input type="number" name="days" min="1" max="31" value="4" required></label><label>Trip budget ($)<input type="number" name="budget" min="0" max="100000000" step="any" value="1500" required></label><label>Travelers<input type="number" name="travelers" min="1" max="20" value="1" required></label><fieldset class="wide transport-choice"><legend>How will you travel?</legend><p class="expense-note">Choose each direction separately. International or unclear country pairs show airplane only.</p><label>Outbound<select name="outboundMode">${options}</select></label><label>Return<select name="returnMode">${options}</select></label></fieldset><label class="wide">Trip timezone <span class="optional">optional, blank uses device timezone</span><input name="timeZone" maxlength="100" placeholder="e.g. Asia/Tokyo" value="${escape(profile.timeZone)}"></label><fieldset class="wide"><legend>Interests</legend><div class="check-options">${PROFILE_INTERESTS.map(v=>`<label><input type="checkbox" name="interests" value="${v}" ${profile.interests.includes(v)?'checked':''}> ${v}</label>`).join('')}</div></fieldset></div><div class="form-error" aria-live="polite"></div><div class="modal-actions"><button type="button" class="button button-outline" data-action="back-trip-route">Back</button><button class="button button-primary">Build my trip ${icon('arrow',16)}</button></div></form>`);
 }
 function createTrip(data) {
+  if(data.get('days')!==null)return finishNewTrip(data);
   if(tripList().length>=TRIP_LIMIT){$('.form-error').textContent='The trip limit has been reached.';return;}
-  const boarding=String(data.get('boardingSelected')||data.get('boarding')||data.get('origin')||data.get('boardingCity')||profile.homeCity||'').trim();
-  const destination=String(data.get('destinationSelected')||data.get('destination')||'').trim(),start=String(data.get('start')||''),end=String(data.get('end')||''),budget=Number(data.get('budget')||1500),travelers=Number(data.get('travelers')||1),timeZone=String(data.get('timeZone')||'').trim();
-  if(boarding.length>80 || !destination || destination.length>80 || !validCalendarDate(start) || !validCalendarDate(end) || daysBetween(start,end)<1 || daysBetween(start,end)>31 || !Number.isFinite(budget) || budget<0 || budget>100000000 || !Number.isInteger(travelers) || travelers<1 || travelers>20 || !validTimeZone(timeZone)){const error=$('.form-error');if(error)error.textContent='Enter a boarding city, destination, valid dates (up to 31 days), budget, travelers, and timezone.';return;}
+  const boarding=String(data.get('boardingSelected')||data.get('boarding')||data.get('origin')||data.get('boardingCity')||profile.homeCity||'').trim(),destination=String(data.get('destinationSelected')||data.get('destination')||'').trim();
+  if(!boarding || boarding.length>80 || !destination || destination.length>80){const error=$('.form-error');if(error)error.textContent='Enter a boarding city and destination.';return;}
+  pendingTripRoute={boarding,destination};tripDetailsForm();
+}
+function finishNewTrip(data) {
+  if(!pendingTripRoute){newTripForm();return;}
+  if(tripList().length>=TRIP_LIMIT){$('.form-error').textContent='The trip limit has been reached.';return;}
+  const {boarding,destination}=pendingTripRoute,start=String(data.get('start')||''),days=Number(data.get('days')),end=validCalendarDate(start)&&Number.isInteger(days)&&days>=1&&days<=31?dateAt(start,days-1):'',budgetValue=data.get('budget'),budget=Number(budgetValue),travelers=Number(data.get('travelers')),timeZone=String(data.get('timeZone')||'').trim(),outboundMode=String(data.get('outboundMode')||''),returnMode=String(data.get('returnMode')||''),modes=tripModeOptions(boarding,destination).map(([mode])=>mode);
+  if(!validCalendarDate(start) || !validCalendarDate(end) || !Number.isInteger(days) || days<1 || days>31 || budgetValue===null || String(budgetValue).trim()==='' || !Number.isFinite(budget) || budget<0 || budget>100000000 || !Number.isInteger(travelers) || travelers<1 || travelers>20 || !validTimeZone(timeZone) || !modes.includes(outboundMode) || !modes.includes(returnMode)){const error=$('.form-error');if(error)error.textContent='Enter a valid start date, trip length (1–31 days), budget, travelers, timezone, and transport mode.';return;}
   const interests=data.getAll('interests').filter(value=>['Culture','Food & drink','Sightseeing','Experience'].includes(value));
-  const next={boarding,destination,start,end,budget,travelers,timeZone,interests,hotel:'Not added yet',hotelArea:'Not set',hotelCost:0,transport:boarding?`Journey from ${boarding}`:'Not added yet',transportCost:0,activities:[],excluded:[],packing:[],expenses:[],bookings:[],weatherLocation:null};
+  const modeName=mode=>({flight:'Airplane',train:'Train',bus:'Bus'}[mode]||'Airplane');
+  const travelCosts={outbound:{mode:outboundMode,costUSD:null},return:{mode:returnMode,costUSD:null}};
+  const next={boarding,destination,start,end,budget,travelers,timeZone,interests,hotel:'Not added yet',hotelArea:'Not set',hotelCost:0,transport:`${modeName(outboundMode)} outbound · ${modeName(returnMode)} return`,transportCost:0,transportUnknown:2,travelCosts,activities:[],excluded:[],packing:[],expenses:[],bookings:[],weatherLocation:null};
   next.activities=buildItinerary(next);
   const nextWorkspace=hasTrip?{version:1,activeId:`trip-${crypto.randomUUID()}`,others:[...(workspace?.others || []),{id:workspace?.activeId || 'current',trip:structuredClone(trip)}]}:null;
-  persistTrip(next,nextWorkspace);hasTrip=true;resetTripSession();$('#modal-root').innerHTML='';render();
+  const autoDraft=aiEnabled()||Boolean(profileApiKey),autoDraftAccessCode=aiAccessCode,autoDraftUsesProfile=Boolean(profileApiKey)||aiUseProfile;
+  persistTrip(next,nextWorkspace);hasTrip=true;resetTripSession();
+  pendingTripRoute=null;
+  if(autoDraft){aiAccessCode=autoDraftUsesProfile?'':autoDraftAccessCode;aiUseProfile=autoDraftUsesProfile;}
+  $('#modal-root').innerHTML='';render();
+  if(autoDraft)void generateIdeas(profile.aiPreferences,'',{replacePlan:true,tripSetup:true});
+  else {
+    autoDraftAfterAISetup=true;enableAI();
+  }
 }
 function switchTrip(id) {
   const entry=workspace?.others.find(item=>item.id===id);if(!entry)return;
@@ -849,7 +891,7 @@ async function confirmCloud() {
 function closeModal() {
   if(pendingPlan){pendingPlan.abort();pendingPlan=null;}
   pendingProposal=null;const root=$('#modal-root');if(!root.innerHTML)return;root.innerHTML='';
-  tripSelectionMode=false;selectedTripIds.clear();
+  tripSelectionMode=false;selectedTripIds.clear();autoDraftAfterAISetup=false;
   const visible=node=>node?.isConnected && !node.disabled && !node.closest?.('[inert]') && (!node.getClientRects || node.getClientRects().length) && (typeof getComputedStyle!=='function' || getComputedStyle(node).visibility!=='hidden');
   const fallback=modalOpenerIdentity && [...(document.querySelectorAll?.('[data-action], [data-edit-activity], [data-delay-activity], [data-alternative], [data-expense-edit], [data-booking-edit]') || [])].find(node=>node.dataset[modalOpenerIdentity.name]===modalOpenerIdentity.value && visible(node));
   (visible(modalOpener)?modalOpener:fallback)?.focus({preventScroll:true});
@@ -879,18 +921,20 @@ function aiFailureMessage(code, fallback) {
     provider_invalid_plan:provider+' returned an unusable itinerary. Try a narrower request or a different model.',
   })[code] || fallback;
 }
-async function generateIdeas(preferences, targetKey='') {
+async function generateIdeas(preferences, targetKey='',{replacePlan=false,tripSetup=false}={}) {
   if(pendingPlan || !aiEnabled())return;
   const target=targetKey?trip.activities.find(item=>item.key===targetKey):null;
   if(targetKey && !target)return;
-  const snapshot=JSON.stringify(trip), storedSnapshot=localStorage.getItem(TRIP_STORAGE_KEY), request=new AbortController();
+  let snapshot=JSON.stringify(trip), storedSnapshot=localStorage.getItem(TRIP_STORAGE_KEY);
+  const request=new AbortController();
   pendingPlan=request; pendingProposal=null;
   const timeout=setTimeout(()=>request.abort(),50000);
-  modal('AI itinerary ideas', `<div id="plan-progress" class="plan-loading" aria-live="polite">Creating ideas for your trip…</div><div class="modal-actions"><button class="button button-outline" data-action="close-modal">Cancel</button></div>`);
+  bindModalActionEvents();
+  modal(replacePlan?'Loading recommendations':'AI itinerary ideas', `<div id="plan-progress" class="plan-loading" role="status" aria-live="polite">${replacePlan?'Loading recommendations for each day of your trip…':'Creating ideas for your trip…'}</div>`);
   try {
-    const contextTrip=target?{...trip,activities:trip.activities.filter(item=>item.key!==targetKey)}:trip;
+    const contextTrip=target?{...trip,activities:trip.activities.filter(item=>item.key!==targetKey)}:replacePlan?{...trip,activities:[]}:trip;
     const targetData=target?{name:String(target.name||'').trim().slice(0,100) || 'Unnamed activity',area:String(target.area||'').trim().slice(0,100) || 'Location to confirm',date:dateAt(trip.start,target.day),time:target.time,durationMinutes:target.duration}:undefined;
-    const response=await fetch(apiUrl('/api/assistant'),{method:'POST',headers:aiHeaders(),body:JSON.stringify({mode:target?'alternatives':'plan',preferences,target:targetData,context:assistantContext(contextTrip,target?target.day:selectedDay,new Date(),activeForecast())}),signal:request.signal});
+    const response=await fetch(apiUrl('/api/assistant'),{method:'POST',headers:aiHeaders(),body:JSON.stringify({mode:target?'alternatives':tripSetup?'trip-setup':'plan',preferences,target:targetData,...(tripSetup?{travelModes:{outbound:trip.travelCosts?.outbound?.mode,return:trip.travelCosts?.return?.mode}}:{}),context:assistantContext(contextTrip,target?target.day:selectedDay,new Date(),activeForecast())}),signal:request.signal});
     const body=await response.json().catch(()=>null);
     if(pendingPlan!==request || !$('#plan-progress'))return;
     if(!response.ok) {
@@ -900,21 +944,91 @@ async function generateIdeas(preferences, targetKey='') {
     if(!body)throw new Error('TravelPilot received an unexpected response from its AI service.');
     const proposal=parseProposal(body.proposal);
     if(target && proposal.activities.length>4)throw new Error('Too many alternatives were returned.');
-    if(target)evaluateAlternative(trip,proposal,[],targetKey);else evaluateProposal(trip,proposal,[]);
     if(snapshot!==JSON.stringify(trip) || storedSnapshot!==localStorage.getItem(TRIP_STORAGE_KEY)) throw new Error('The trip changed while ideas were generated. Please try again.');
-    pendingProposal={proposal,snapshot,storedSnapshot,targetKey,selected:target?(proposal.activities.length?[0]:[]):proposal.activities.map((_,index)=>index)};
+    if(tripSetup) {
+      const costs=body.travelCosts,valid=value=>value===null || (typeof value==='number' && Number.isFinite(value) && value>=0 && value<=100000);
+      if(!costs || !valid(costs.outboundUSD) || !valid(costs.returnUSD))throw new Error('Travel cost estimates were not available.');
+      const travelCosts={
+        outbound:{...trip.travelCosts.outbound,costUSD:costs.outboundUSD===null?null:Math.max(5,costs.outboundUSD)},
+        return:{...trip.travelCosts.return,costUSD:costs.returnUSD===null?null:Math.max(5,costs.returnUSD)},
+      };
+      const knownCosts=[travelCosts.outbound.costUSD,travelCosts.return.costUSD].filter(value=>value!==null);
+      const next={...trip,travelCosts,transportCost:knownCosts.reduce((sum,value)=>sum+value,0),transportUnknown:2-knownCosts.length};
+      persistTrip(next);trip=next;snapshot=JSON.stringify(trip);storedSnapshot=localStorage.getItem(TRIP_STORAGE_KEY);
+    }
+    if(replacePlan && !proposal.activities.length)throw new Error('No recommendations were returned for this trip.');
+    if(target)evaluateAlternative(trip,proposal,[],targetKey);else evaluateProposal(replacePlan?{...trip,activities:[]}:trip,proposal,[]);
+    pendingProposal={proposal,snapshot,storedSnapshot,targetKey,replacePlan,selected:target?(proposal.activities.length?[0]:[]):[]};
     pendingPlan=null;renderIdeasReview();
   } catch(error) {
     if(pendingPlan!==request || !$('#plan-progress'))return;
     pendingPlan=null;
-    modal('AI itinerary ideas', `<div class="conflict">${icon('alert',17)} <span>${escape(error.name==='AbortError'?'AI ideas timed out. Try again.':error.message || 'Could not create ideas. Try again.')}</span></div><div class="modal-actions"><button class="button button-outline" data-action="close-modal">Close</button><button class="button button-outline" data-action="profile">AI settings</button>${targetKey?`<button class="button button-primary" data-ai-alternatives="${escape(targetKey)}">Try again</button>`:`<button class="button button-primary" data-action="ai-ideas">Try again</button>`}</div>`);
+    const message=error.name==='AbortError'?'AI suggestions timed out.':error.message || 'Could not load recommendations.';
+    if(replacePlan)modal('Recommendations unavailable', `<p class="modal-subtitle">${escape(message)} ${tripSetup&&trip.transportUnknown?'Travel costs are still unknown and are not included in the estimate.':''} You can keep the starter itinerary or retry the same recommendation request.</p><div class="modal-actions"><button class="button button-outline" data-action="keep-starter-plan">Go with starter plan</button><button class="button button-primary" data-action="retry-ai-draft">Try again</button></div>`);
+    else modal('AI itinerary ideas', `<div class="conflict">${icon('alert',17)} <span>${escape(message)}</span></div><div class="modal-actions"><button class="button button-outline" data-action="close-modal">Close</button><button class="button button-outline" data-action="profile">AI settings</button>${targetKey?`<button class="button button-primary" data-ai-alternatives="${escape(targetKey)}">Try again</button>`:`<button class="button button-primary" data-action="ai-ideas">Try again</button>`}</div>`);
   } finally { clearTimeout(timeout); }
+}
+function loadSuggestionImage(img,item,index,proposal) {
+  const query=`${item.name}, ${item.area}, ${trip.destination}`.slice(0,300),cached=suggestionImageCache.get(query);
+  const show=image=>{
+    if(pendingProposal?.proposal!==proposal)return;
+    const current=$(`[data-ai-image="${index}"]`),slot=current?.closest?.('.ai-idea-image');
+    if(!current || !slot)return;
+    const placeholder=slot.querySelector('.ai-idea-image-placeholder'),credit=slot.querySelector('[data-ai-image-credit]');
+    if(!image){if(placeholder)placeholder.textContent='Photo unavailable';return;}
+    current.onload=()=>{current.hidden=false;if(placeholder)placeholder.hidden=true;};
+    current.onerror=()=>{current.hidden=true;if(placeholder){placeholder.hidden=false;placeholder.textContent='Photo unavailable';}};
+    if(credit){credit.href=image.credit;credit.textContent=`Photo: ${image.title}`;credit.hidden=false;}
+    current.src=image.url;
+  };
+  if(cached!==undefined){show(cached);return;}
+  let request=suggestionImageRequests.get(query);
+  if(!request){
+    request=fetchSuggestionImage(query).catch(()=>null);
+    suggestionImageRequests.set(query,request);
+    request.then(image=>{suggestionImageCache.set(query,image);suggestionImageRequests.delete(query);show(image);});
+  }else request.then(show);
+}
+function renderSuggestionImages(proposal) {
+  suggestionImageObserver?.disconnect();suggestionImageObserver=null;
+  const slots=[...($('#modal-root')?.querySelectorAll?.('[data-ai-image-slot]')||[])];
+  if(!slots.length)return;
+  if(typeof IntersectionObserver==='undefined'){
+    slots.forEach(slot=>{const index=Number(slot.dataset.aiImageSlot),img=slot.querySelector('[data-ai-image]');if(img)loadSuggestionImage(img,proposal.activities[index],index,proposal);});
+    return;
+  }
+  suggestionImageObserver=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(!entry.isIntersecting)continue;
+      const slot=entry.target,index=Number(slot.dataset.aiImageSlot),img=slot.querySelector('[data-ai-image]');
+      suggestionImageObserver?.unobserve(slot);
+      if(img)loadSuggestionImage(img,proposal.activities[index],index,proposal);
+    }
+  },{root:$('#modal-root .ai-ideas-list'),rootMargin:'80px'});
+  slots.forEach(slot=>suggestionImageObserver.observe(slot));
 }
 function renderIdeasReview({focusIndex=null,scrollTop=null,modalScrollTop=null}={}) {
   if(!pendingProposal)return;
-  const {proposal,selected,targetKey}=pendingProposal, replacing=Boolean(targetKey);
-  const preview=replacing?evaluateAlternative(trip,proposal,selected,targetKey):evaluateProposal(trip,proposal,selected);
-  modal(replacing?'Review alternatives':'Review AI ideas', `<p class="modal-subtitle">${escape(proposal.summary)} ${replacing?`Choose one replacement for ${escape(preview.target.name)}.`:'Select the activities to add.'} Verify availability, hours, routes, and prices before booking.</p><div class="ai-ideas-list">${proposal.activities.map((item,index)=>`<label class="ai-idea"><input type="${replacing?'radio':'checkbox'}" ${replacing?'name="alternative"':''} data-ai-choice="${index}" ${selected.includes(index)?'checked':''}><span><strong>${escape(item.name)}</strong><small>${escape(item.date)} · ${escape(item.time)} · ${duration(item.durationMinutes)} · ${escape(item.area)} · ${item.estimatedCostUSD===null?'Cost TBD':money(item.estimatedCostUSD)}</small><span>${escape(item.description)}</span>${item.backup?`<small>Backup: ${escape(item.backup)}</small>`:''}</span></label>`).join('') || '<p class="expense-note">No activities were suggested. Try different preferences.</p>'}</div><div class="ai-plan-summary"><strong>Selected estimate: ${money(preview.total)}${preview.unknown?' + TBD':''}</strong><span>Trip budget ${money(trip.budget)}. Unknown costs are excluded.</span></div>${replacing && preview.linkedBookings.length?`<div class="conflict">${icon('alert',17)} <span>${preview.linkedBookings.length} linked booking${preview.linkedBookings.length===1?'':'s'} will still refer to the removed activity. Review and update booking details manually.</span></div>`:''}${preview.total>trip.budget?`<div class="conflict">${icon('alert',17)} <span>The selected plan exceeds your estimated budget by ${money(preview.total-trip.budget)}.</span></div>`:''}${preview.issues.map(([a,b])=>`<div class="conflict">${icon('alert',17)} <span><strong>Timing conflict:</strong> ${escape(a.name)} and ${escape(b.name)} need more time between them.</span></div>`).join('')}<div class="modal-actions"><button class="button button-outline" data-action="close-modal">Cancel</button><button class="button button-primary" data-action="apply-ai-ideas" ${selected.length?'':'disabled'}>${replacing?'Replace activity':`Add ${selected.length} activit${selected.length===1?'y':'ies'}`}</button></div>`,{focus:focusIndex===null});
+  const {proposal,selected,targetKey,replacePlan=false}=pendingProposal, replacing=Boolean(targetKey);
+  const baseTrip=replacePlan&&!replacing?{...trip,activities:[]}:trip;
+  const preview=replacing?evaluateAlternative(trip,proposal,selected,targetKey):evaluateProposal(baseTrip,proposal,selected);
+  const ideaMarkup=(item,index)=>{
+    const isSelected=selected.includes(index),amount=item.estimatedCostUSD===null?'TBD':money(item.estimatedCostUSD);
+    return `<label class="ai-idea ${isSelected?'is-selected':''}"><input class="ai-idea-toggle" type="${replacing?'radio':'checkbox'}" ${replacing?'name="alternative"':''} data-ai-choice="${index}" aria-label="${isSelected?'Remove':'Add'} ${escape(item.name)}${item.estimatedCostUSD===null?', cost unknown':`, estimated ${amount}`}" ${isSelected?'checked':''}><span class="ai-idea-image" data-ai-image-slot="${index}"><span class="ai-idea-image-placeholder" aria-hidden="true">${icon('map',17)}</span><img data-ai-image="${index}" alt="" loading="eager" hidden><a data-ai-image-credit="${index}" target="_blank" rel="noopener noreferrer" hidden></a></span><span class="ai-idea-copy"><small class="category">${escape(item.category)}</small><strong>${escape(item.name)}</strong><small>${escape(item.time)} · ${duration(item.durationMinutes)} · ${escape(item.area)} · ${item.estimatedCostUSD===null?'Cost unknown':`AI estimate ${amount}`}</small><span>${escape(item.description)}</span>${item.backup?`<small>Backup: ${escape(item.backup)}</small>`:''}</span><span class="ai-idea-add" aria-hidden="true">${isSelected?'−':'+'} ${amount}</span></label>`;
+  };
+  const ideaList=replacing
+    ? proposal.activities.map(ideaMarkup).join('')
+    : Array.from({length:daysBetween(trip.start,trip.end)},(_,day)=>{
+      const entries=proposal.activities.map((item,index)=>({item,index})).filter(({item})=>daysBetween(trip.start,item.date)-1===day).sort((a,b)=>a.item.time.localeCompare(b.item.time));
+      return `<section class="ai-idea-day"><h3>Day ${day+1} · ${escape(fmtDate(dateAt(trip.start,day),{weekday:'short',month:'short',day:'numeric'}))}</h3>${entries.length?entries.map(({item,index})=>ideaMarkup(item,index)).join(''):'<p class="expense-note">No recommendations were returned for this day.</p>'}</section>`;
+    }).join('');
+  const guidance=replacing?`Choose one replacement for ${escape(preview.target.name)}.`:replacePlan?'Choose which recommendations to use instead of the starter suggestions.':'Select the recommendations to add.';
+  const budgetFill=trip.budget>0?Math.min(100,Math.max(0,preview.total/trip.budget*100)):preview.total>0?100:0;
+  const remaining=Math.max(0,trip.budget-preview.total),overBudget=preview.total>trip.budget;
+  const travelSummary=trip.travelCosts?`<div class="ai-travel-estimate"><span>Outbound · ${escape(trip.travelCosts.outbound.mode)}</span><strong>${trip.travelCosts.outbound.costUSD===null?'TBD':money(trip.travelCosts.outbound.costUSD)}</strong><span>Return · ${escape(trip.travelCosts.return.mode)}</span><strong>${trip.travelCosts.return.costUSD===null?'TBD':money(trip.travelCosts.return.costUSD)}</strong></div>`:'';
+  const reviewFooter=`<div class="ai-review-footer"><div class="ai-budget-meter" aria-live="polite"><div class="ai-budget-labels"><span>Estimated trip total <strong>${money(preview.total)}${preview.unknown?' + TBD':''}</strong></span><span>Trip budget <strong>${money(trip.budget)}</strong></span></div>${travelSummary}<div class="ai-budget-track ${overBudget?'is-over':''}" role="progressbar" aria-label="Estimated trip budget used" aria-valuemin="0" aria-valuemax="${Math.max(1,trip.budget)}" aria-valuenow="${Math.min(Math.max(0,preview.total),Math.max(1,trip.budget))}" aria-valuetext="${money(preview.total)} of ${money(trip.budget)}"><span style="width:${budgetFill}%"></span></div><div class="ai-budget-remaining ${overBudget?'is-over':''}">${overBudget?'Budget overloaded':`${money(remaining)} remaining`}${preview.unknown?` · ${preview.unknown} cost${preview.unknown===1?'':'s'} TBD`:''}</div></div><div class="modal-actions"><button class="button button-outline" data-action="close-modal">Cancel</button><button class="button button-primary" data-action="apply-ai-ideas" ${selected.length?'':'disabled'}>${replacing?'Replace activity':replacePlan?`Use ${selected.length} selected`: `Add ${selected.length} activit${selected.length===1?'y':'ies'}`}</button></div></div>`;
+  modal(replacing?'Review alternatives':replacePlan?'Review your day-by-day recommendations':'Review AI ideas', `<p class="modal-subtitle">${escape(proposal.summary)} ${guidance} Suggestions and fares are rough estimates, not live-verified. Confirm venues, hours, availability, prices, and fares before booking or visiting.</p><div class="ai-suggestions-heading"><span>Suggestions</span><small>Culture, local food, and experiences</small></div><div class="ai-ideas-list">${ideaList || '<p class="expense-note">No recommendations were suggested. Try again with different preferences.</p>'}</div>${replacing && preview.linkedBookings.length?`<div class="conflict">${icon('alert',17)} <span>${preview.linkedBookings.length} linked booking${preview.linkedBookings.length===1?'':'s'} will still refer to the removed activity. Review and update booking details manually.</span></div>`:''}${preview.issues.map(([a,b])=>`<div class="conflict">${icon('alert',17)} <span><strong>Timing conflict:</strong> ${escape(a.name)} and ${escape(b.name)} need more time between them.</span></div>`).join('')}${reviewFooter}`,{focus:focusIndex===null});
+  renderSuggestionImages(proposal);
   const list=$('#modal-root .ai-ideas-list'),dialog=$('#modal-root .modal');
   if(list && scrollTop!==null)list.scrollTop=scrollTop;
   if(dialog && modalScrollTop!==null)dialog.scrollTop=modalScrollTop;
@@ -924,13 +1038,13 @@ function applyIdeas() {
   if(!pendingProposal)return;
   if(pendingProposal.snapshot!==JSON.stringify(trip) || pendingProposal.storedSnapshot!==localStorage.getItem(TRIP_STORAGE_KEY)){modal('Trip changed', `<p class="modal-subtitle">Your trip changed since these ideas were requested. Generate new ideas before adding them.</p><div class="modal-actions"><button class="button button-outline" data-action="close-modal">Close</button></div>`);pendingProposal=null;return;}
   try {
-    const {targetKey,proposal,selected}=pendingProposal;
-    const preview=targetKey?evaluateAlternative(trip,proposal,selected,targetKey):evaluateProposal(trip,proposal,selected);
+    const {targetKey,proposal,selected,replacePlan=false}=pendingProposal;
+    const preview=targetKey?evaluateAlternative(trip,proposal,selected,targetKey):evaluateProposal(replacePlan?{...trip,activities:[]}:trip,proposal,selected);
     if(!preview.activities.length || (targetKey && preview.activities.length!==1))return;
     const additions=preview.activities.map(item=>({...item,key:`custom-${crypto.randomUUID()}`}));
     const originalId=targetKey?(preview.target.id || /^\d+-(.+)$/.exec(preview.target.key)?.[1]):null;
     const excluded=originalId?[...new Set([...(trip.excluded||[]),originalId])]:trip.excluded;
-    const existing=targetKey?trip.activities.filter(item=>item.key!==targetKey):trip.activities;
+    const existing=targetKey?trip.activities.filter(item=>item.key!==targetKey):replacePlan?[]:trip.activities;
     const next={...trip,excluded,activities:[...existing,...additions]};
     persistTrip(next);
     trip=next;latestRebuildReport=null;undoActivities=null;pendingProposal=null;if(targetKey)selectedDay=additions[0].day;finishModalUpdate(`[data-day="${selectedDay}"]`,targetKey?'Activity replaced.':'Ideas added to your itinerary.');
@@ -1024,7 +1138,10 @@ function updateAssistant({focus=false,clearDraft=false,focusControl=''}={}) {
   else if(focus)$('#chat-form input',card)?.focus({preventScroll:true});
 }
 function enableAI() {
-  modal('Use AI for this trip', `${profileApiKey?'<div class="profile-key-ready"><strong>Profile key ready</strong><button class="button button-primary" data-action="use-profile-key">Use profile key</button></div>':''}<p class="modal-subtitle">The selected provider receives your question, recent chat, and a summary of this trip. The server access code uses OpenAI. Booking references and notes are excluded from the summary. The assistant can suggest changes for you to make.</p><form id="ai-form"><div class="form-grid"><label class="wide">TravelPilot AI access code<input type="password" name="accessCode" minlength="16" maxlength="128" required autocomplete="off"></label></div><div class="form-error" aria-live="polite"></div><p class="modal-subtitle">Use the code configured on the TravelPilot server. It stays in this page until you switch to local mode or reload.</p><div class="modal-actions"><button type="button" class="button button-outline" data-action="close-modal">Cancel</button><button class="button button-primary">Enable AI</button></div></form>`);
+  if(profileApiKey) {
+    aiAccessCode='';aiUseProfile=true;$('#modal-root').innerHTML='';updateAssistant({focus:true});startAutoDraftAfterAISetup();return;
+  }
+  setSidebarOpen(false);showProfile();
 }
 async function ask(question,{clearDraft=false}={}) {
   if(pendingAnswer || !question || question.length>1500)return;

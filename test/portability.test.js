@@ -46,6 +46,16 @@ test('backup round trips trip details and rejects unsafe or invalid data',()=>{
   assert.throws(()=>parseBackup(JSON.stringify(invalid)));
 });
 
+test('backups preserve boarding details and bounded outbound and return estimates',()=>{
+  const trip={...sample(),boarding:'Delhi, India',transport:'Train outbound · Bus return',transportCost:18,transportUnknown:1,travelCosts:{outbound:{mode:'train',costUSD:18},return:{mode:'bus',costUSD:null}}};
+  const restored=parseBackup(backupText(trip));
+  assert.equal(restored.boarding,trip.boarding);
+  assert.deepEqual(restored.travelCosts,trip.travelCosts);
+  assert.equal(restored.transportUnknown,1);
+  const invalid=JSON.parse(backupText(trip));invalid.trip.travelCosts.return.mode='teleport';
+  assert.throws(()=>parseBackup(JSON.stringify(invalid)),/valid TravelPilot backup/);
+});
+
 test('backups retain bookings and accept older backups without them',()=>{
   const trip=sample();
   trip.bookings=[{key:'booking-1',name:'Rail ticket',kind:'transport',status:'cancelled',day:0,time:'09:30',reference:'ABC',notes:'Platform TBD',activityKey:''}];

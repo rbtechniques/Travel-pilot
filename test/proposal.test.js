@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaultTrip} from '../planner.js';
+import {defaultTrip,dailyTotals} from '../planner.js';
 import {parseProposal,evaluateProposal} from '../proposal.js';
 
 const idea={date:'2027-05-12',time:'10:00',durationMinutes:60,estimatedCostUSD:40,name:'Gallery',area:'Baixa',description:'Explore art',backup:'Visit a cafe'};
@@ -15,13 +15,22 @@ test('proposal review finds conflicts and costs without mutating the existing pl
   assert.deepEqual(trip,before);
   assert.equal(evaluateProposal(trip,proposal,[]).issues.length,0);
   assert.equal(evaluateProposal(trip,{summary:'',activities:[{...idea,estimatedCostUSD:null}]},[0]).unknown,1);
+  const unknownTravel={...trip,transportUnknown:2};
+  assert.equal(evaluateProposal(unknownTravel,proposal,[]).unknown,2);
+  assert.equal(dailyTotals(unknownTravel,0).unknown,2);
+});
+
+test('proposal categories are preserved and untrusted categories are rejected',()=>{
+  assert.equal(parseProposal({summary:'',activities:[{...idea,category:'Food & drink'}]}).activities[0].category,'Food & drink');
+  assert.equal(parseProposal(proposal).activities[0].category,'Experience');
+  assert.throws(()=>parseProposal({summary:'',activities:[{...idea,category:'Hotel'}]}),/category/);
 });
 
 test('invalid or out-of-trip model output cannot become a proposed plan',()=>{
   assert.throws(()=>parseProposal({summary:'',activities:[{...idea,time:'25:00'}]}));
   assert.throws(()=>parseProposal({summary:'',activities:[{...idea,estimatedCostUSD:-1}]}));
   assert.throws(()=>parseProposal({summary:'',activities:[{...idea,durationMinutes:2000}]}));
-  assert.throws(()=>parseProposal({summary:'',activities:Array(13).fill(idea)}));
+  assert.throws(()=>parseProposal({summary:'',activities:Array(32).fill(idea)}));
   assert.throws(()=>evaluateProposal({...structuredClone(defaultTrip),activities:[]},{summary:'',activities:[{...idea,date:'2027-06-01'}]},[0]),/outside/);
 });
 

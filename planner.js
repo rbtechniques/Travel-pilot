@@ -157,7 +157,7 @@ export function dailyTotals(trip, day) {
   const activities = items.reduce((sum, a) => sum + Number(a.cost || 0), 0);
   const stay = day < count - 1 ? Number(stayForNight(trip,day).cost) : 0;
   const transport = day === 0 ? Number(trip.transportCost || 0) : 0;
-  return { activities, stay, transport, total: activities + stay + transport, unknown: items.filter(a => a.cost == null).length };
+  return { activities, stay, transport, total: activities + stay + transport, unknown: items.filter(a => a.cost == null).length+(day===0?Number(trip.transportUnknown||0):0) };
 }
 
 export function itineraryText(trip) {

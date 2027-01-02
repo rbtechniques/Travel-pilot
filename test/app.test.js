@@ -22,7 +22,13 @@ test('empty workspace shows a trip creation homepage and preserves account profi
   assert.match(app.innerHTML,/Log in \/ Sign up/);
   assert.doesNotMatch(app.innerHTML,/Nothing planned just yet/);
   handlers.submit({
-    target:{id:'homepage-trip-form',values:{boarding:'Toronto, Canada',destination:'Kyoto, Japan',start:'2027-06-01',end:'2027-06-04',budget:'1800',travelers:'2',timeZone:''}},
+    target:{id:'homepage-trip-form',values:{boarding:'Toronto, Canada',destination:'Kyoto, Japan'}},
+    preventDefault(){}
+  });
+  assert.match(modal.innerHTML,/Trip details/);
+  assert.doesNotMatch(app.innerHTML,/Trip budget/);
+  handlers.submit({
+    target:{id:'new-trip-form',values:{start:'2027-06-01',days:'4',budget:'1800',travelers:'2',timeZone:'',outboundMode:'flight',returnMode:'flight',interests:[]}},
     preventDefault(){}
   });
   const saved=JSON.parse(storage.get('travelpilot-trip'));
@@ -153,7 +159,7 @@ test('activity edits and packing list changes persist across a rebuild', async (
   assert.match(nodes.app.innerHTML,/Asia\/Tokyo/);
 });
 
-test('AI chat is opt-in, labels responses, and falls back when the access code is rejected', async t => {
+test('AI chat uses the Profile key and falls back with a provider error', async t => {
   const app={innerHTML:''}, card={innerHTML:'',querySelector:()=>null}, modal={innerHTML:''};
   const handlers={};
   const requests=[];
@@ -164,25 +170,54 @@ test('AI chat is opt-in, labels responses, and falls back when the access code i
     querySelector:selector=>({'#app':app,'#modal-root':modal,'.assistant-card':card}[selector] || null),
     addEventListener:(type,handler)=>{handlers[type]=handler;},
   };
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
   globalThis.fetch=async (url,options)=>{
     requests.push({url,options});
-    return requests.length===1 ? Response.json({answer:'<b>Take a walk</b>'}) : Response.json({error:'invalid_access_code'},{status:401});
+    return requests.length===1 ? Response.json({answer:'<b>Take a walk</b>'}) : Response.json({error:'provider_key_rejected'},{status:502});
   };
   await import('../app.js?assistant-test');
   const submit=(id,values)=>handlers.submit({target:{id,values},preventDefault(){}});
   await submit('chat-form',{question:'What is planned for this day?'});
   assert.equal(requests.length,0);
   assert.match(card.innerHTML,/Local assistant/);
-  submit('ai-form',{accessCode:'fixture-access-code'});
+  const click=action=>handlers.click({target:{closest:query=>query==='[data-action]'?{dataset:{action}}:null,classList:{contains:()=>false}}});
+  click('enable-ai');
+  assert.match(modal.innerHTML,/Your profile/);
+  submit('profile-key-form',{provider:'openai',apiKey:'sk-fixture_openai_key_123456789'});
+  assert.match(card.innerHTML,/OpenAI mode/);
   await submit('chat-form',{question:'What else can I walk to?'});
   assert.equal(requests[0].url,'/api/assistant');
+  assert.equal(requests[0].options.headers['X-OpenAI-API-Key'],'sk-fixture_openai_key_123456789');
   assert.equal(JSON.parse(requests[0].options.body).context.destination,'Lisbon, Portugal');
   assert.match(card.innerHTML,/OpenAI/);
   assert.match(card.innerHTML,/&lt;b&gt;Take a walk&lt;\/b&gt;/);
   await submit('chat-form',{question:'What is my budget?'});
-  assert.match(card.innerHTML,/AI access code was rejected · Local answer/);
+  assert.match(card.innerHTML,/OpenAI rejected the API key.*Local answer/);
   assert.match(card.innerHTML,/estimated trip total/);
-  assert.match(card.innerHTML,/Local mode/);
+  assert.match(card.innerHTML,/OpenAI mode/);
+});
+
+test('AI activation uses the profile provider automatically and opens Profile when no key is set',async t=>{
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData};
+  t.after(()=>Object.assign(globalThis,original));
+  const app={innerHTML:''},modal={innerHTML:''},card={innerHTML:'',querySelector:()=>null},handlers={};
+  globalThis.localStorage={getItem:()=>null,setItem:()=>{}};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'.assistant-card':card}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
+  await import('../app.js?profile-provider-default-test');
+  const click=action=>handlers.click({target:{closest:selector=>selector==='[data-action]'?{dataset:{action}}:null,classList:{contains:()=>false}}});
+  const submit=(id,values)=>handlers.submit({target:{id,values},preventDefault(){}});
+  click('enable-ai');
+  assert.match(modal.innerHTML,/Your profile/);
+  assert.match(modal.innerHTML,/id="profile-key-form"/);
+  assert.doesNotMatch(modal.innerHTML,/Use AI for this trip|TravelPilot AI access code/);
+  submit('profile-key-form',{provider:'gemini',apiKey:'fixture-gemini-key-123456',model:''});
+  assert.match(card.innerHTML,/Gemini mode/);
+  assert.equal(modal.innerHTML,'');
+  click('local-assistant');
+  click('enable-ai');
+  assert.match(card.innerHTML,/Gemini mode/);
+  assert.equal(modal.innerHTML,'');
 });
 
 test('AI itinerary ideas require review and reject a stale trip snapshot',async t=>{
@@ -205,10 +240,12 @@ test('AI itinerary ideas require review and reject a stale trip snapshot',async 
   await submit('ideas-form',{preferences:'Art'});
   assert.deepEqual(JSON.parse(store.get('travelpilot-trip')),initial);
   assert.match(modal.innerHTML,/&lt;Gallery&gt;/);
-  assert.match(modal.innerHTML,/Timing conflict/);
+  assert.doesNotMatch(modal.innerHTML,/data-ai-choice="\d+" checked/);
   list.scrollTop=120;dialog.scrollTop=40;
   await handlers.change({target:{matches:selector=>selector==='[data-ai-choice]',dataset:{aiChoice:'0'},checked:false,closest:selector=>selector==='.modal'?dialog:list}});
   assert.equal(list.scrollTop,120);assert.equal(dialog.scrollTop,40);assert.equal(choice.focused,true);
+  await handlers.change({target:{matches:selector=>selector==='[data-ai-choice]',dataset:{aiChoice:'1'},checked:true,closest:selector=>selector==='.modal'?dialog:list}});
+  assert.match(modal.innerHTML,/Timing conflict/);
   click('[data-action]',{action:'apply-ai-ideas'});
   let saved=JSON.parse(store.get('travelpilot-trip'));
   assert.equal(saved.activities.filter(a=>a.name==='Walk').length,1);
@@ -237,6 +274,110 @@ test('AI itinerary ideas require review and reject a stale trip snapshot',async 
   globalThis.fetch=async()=>new Response('Not found',{status:404});
   await submit('ideas-form',{preferences:''});
   assert.match(modal.innerHTML,/Open the app through the TravelPilot server/);
+});
+
+test('creating a trip with AI enabled automatically drafts and reviews a day-by-day plan',async t=>{
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);initial.bookings=[];initial.packing=[];initial.expenses=[];
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),app={innerHTML:''},modal={innerHTML:''},handlers={};
+  const originalFetch=globalThis.fetch,originalWindow=globalThis.window;
+  t.after(()=>{globalThis.fetch=originalFetch;globalThis.window=originalWindow;});
+  globalThis.window=undefined;
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){const value=this.values[key];return Array.isArray(value)?value:value===null?[]:[value];}};
+  globalThis.document={querySelector:selector=>{
+    if(selector==='#plan-progress')return modal.innerHTML.includes('id="plan-progress"')?{}:null;
+    return {'#app':app,'#modal-root':modal}[selector]||null;
+  },addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  const ideas={summary:'A balanced starter plan',activities:[
+    {date:'2027-06-01',time:'10:00',durationMinutes:90,estimatedCostUSD:40,name:'City museum',area:'Old town',description:'Explore local culture.',backup:'Walk the historic streets.',category:'Culture'},
+    {date:'2027-06-02',time:'12:00',durationMinutes:60,estimatedCostUSD:50,name:'Local food market',area:'City center',description:'Try regional dishes.',backup:'Visit a nearby cafe.',category:'Food & drink'},
+  ]};
+  let request;
+  globalThis.fetch=async(url,options)=>{request={url,body:JSON.parse(options.body)};return Response.json({proposal:ideas,travelCosts:{outboundUSD:2,returnUSD:35}});};
+  await import('../app.js?automatic-trip-draft-test');
+  const submit=(id,values)=>handlers.submit({target:{id,values},preventDefault(){}});
+  submit('ai-form',{accessCode:'fixture-access-code'});
+  submit('new-trip-form',{boarding:'Toronto, Canada',destination:'Kyoto, Japan'});
+  assert.doesNotMatch(modal.innerHTML,/value="train"|value="bus"/);
+  submit('new-trip-form',{start:'2027-06-01',days:'3',budget:'100',travelers:'2',timeZone:'Asia/Tokyo',outboundMode:'flight',returnMode:'flight',interests:['Culture','Food & drink']});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(request.body.mode,'trip-setup');
+  assert.deepEqual(request.body.travelModes,{outbound:'flight',return:'flight'});
+  assert.deepEqual(request.body.context.tripDates,['2027-06-01','2027-06-03']);
+  assert.equal(request.body.context.travelers,2);
+  assert.equal(request.body.context.budgetUSD,100);
+  assert.match(modal.innerHTML,/Review your day-by-day recommendations/);
+  assert.match(modal.innerHTML,/Day 1/);
+  assert.match(modal.innerHTML,/Day 2/);
+  assert.match(modal.innerHTML,/AI estimate/);
+  assert.match(modal.innerHTML,/not live-verified/);
+  assert.match(modal.innerHTML,/Estimated trip total <strong>\$40<\/strong>/);
+  assert.match(modal.innerHTML,/Outbound · flight<\/span><strong>\$5<\/strong>/);
+  assert.match(modal.innerHTML,/Outbound · flight/);
+  assert.match(modal.innerHTML,/Return · flight/);
+  assert.match(modal.innerHTML,/Trip budget <strong>\$100<\/strong>/);
+  assert.match(modal.innerHTML,/Suggestions/);
+  assert.match(modal.innerHTML,/data-ai-image="0"/);
+  assert.match(modal.innerHTML,/loading="eager"/);
+  assert.doesNotMatch(modal.innerHTML,/data-ai-choice="\d+" checked/);
+  await handlers.change({target:{matches:selector=>selector==='[data-ai-choice]',dataset:{aiChoice:'0'},checked:true,closest:()=>null}});
+  assert.match(modal.innerHTML,/Estimated trip total <strong>\$80<\/strong>/);
+  assert.match(modal.innerHTML,/aria-valuenow="80"/);
+  await handlers.change({target:{matches:selector=>selector==='[data-ai-choice]',dataset:{aiChoice:'1'},checked:true,closest:()=>null}});
+  assert.match(modal.innerHTML,/Estimated trip total <strong>\$130<\/strong>/);
+  assert.match(modal.innerHTML,/class="ai-budget-track is-over"/);
+  assert.match(modal.innerHTML,/aria-valuenow="100"/);
+  assert.match(modal.innerHTML,/class="ai-budget-remaining is-over">Budget overloaded/);
+  assert.ok(JSON.parse(store.get('travelpilot-trip')).activities.length>0);
+  handlers.click({target:{closest:selector=>selector==='[data-action]'?{dataset:{action:'apply-ai-ideas'}}:null,classList:{contains:()=>false}}});
+  const saved=JSON.parse(store.get('travelpilot-trip'));
+  assert.deepEqual(saved.activities.map(item=>item.name),['City museum','Local food market']);
+  assert.deepEqual(saved.activities.map(item=>item.category),['Culture','Food & drink']);
+  assert.equal(saved.activities.reduce((sum,item)=>sum+(item.cost||0),0),90);
+  assert.equal(saved.transportCost,40);
+  assert.equal(saved.travelCosts.outbound.costUSD,5);
+});
+
+test('a failed automatic draft offers starter-plan fallback and retries the same request',async t=>{
+  const store=new Map(),app={innerHTML:''},modal={innerHTML:'',addEventListener:(type,handler)=>{modalHandlers[type]=handler;}},card={innerHTML:'',querySelector:()=>null},handlers={},modalHandlers={},requests=[];
+  const original={fetch:globalThis.fetch,document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData};
+  t.after(()=>Object.assign(globalThis,original));
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){const value=this.values[key];return Array.isArray(value)?value:value===null?[]:[value];}};
+  globalThis.document={activeElement:null,querySelector:selector=>{
+    if(selector==='#plan-progress')return modal.innerHTML.includes('id="plan-progress"')?{}:null;
+    return {'#app':app,'#modal-root':modal,'.assistant-card':card}[selector]||null;
+  },addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  let finishFirst;
+  globalThis.fetch=(url,options)=>{
+    requests.push({url,body:JSON.parse(options.body)});
+    return requests.length===1?new Promise(resolve=>{finishFirst=resolve;}):Promise.resolve(Response.json({error:'ai_unavailable'},{status:502}));
+  };
+  await import('../app.js?automatic-draft-fallback-test');
+  const submit=(id,values)=>handlers.submit({target:{id,values},preventDefault(){}});
+  submit('new-trip-form',{boarding:'Delhi, India',destination:'Amritsar, Punjab, India'});
+  assert.match(modal.innerHTML,/value="train"/);
+  assert.match(modal.innerHTML,/value="bus"/);
+  submit('new-trip-form',{start:'2027-01-02',days:'4',budget:'1500',travelers:'1',timeZone:'',outboundMode:'train',returnMode:'bus',interests:[]});
+  assert.match(modal.innerHTML,/Your profile/);
+  submit('profile-key-form',{provider:'gemini',apiKey:'fixture-gemini-key-123456'});
+  assert.match(modal.innerHTML,/Loading recommendations for each day/);
+  finishFirst(Response.json({error:'ai_unavailable'},{status:502}));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requests.length,1);
+  assert.match(modal.innerHTML,/Recommendations unavailable/);
+  assert.match(modal.innerHTML,/Go with starter plan/);
+  assert.match(modal.innerHTML,/Try again/);
+  assert.equal((modal.innerHTML.match(/class="button /g)||[]).length,2);
+  const clickAction=action=>modalHandlers.click({target:{closest:selector=>selector==='[data-action]'?{dataset:{action}}:null}});
+  clickAction('retry-ai-draft');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requests.length,2);
+  assert.equal(requests[0].body.mode,'trip-setup');
+  assert.deepEqual(requests[1].body,requests[0].body);
+  clickAction('keep-starter-plan');
+  assert.equal(modal.innerHTML,'');
+  assert.ok(JSON.parse(store.get('travelpilot-trip')).activities.length>0);
 });
 
 test('AI replacement reviews independent options and preserves linked booking records',async t=>{
@@ -361,7 +502,8 @@ test('multiple trips retain data, isolate chat, and reject stale writes',async t
   click('[data-action]',{action:'manage-trips'});
   assert.match(modal.innerHTML,/Lisbon/);
   click('[data-action]',{action:'new-trip'});
-  submit('new-trip-form',{destination:'Kyoto, Japan',start:'2027-06-01',end:'2027-06-03',budget:'1000',travelers:'2',timeZone:'Asia/Tokyo',interests:['Culture']});
+  submit('new-trip-form',{boarding:'Toronto, Canada',destination:'Kyoto, Japan'});
+  submit('new-trip-form',{start:'2027-06-01',days:'3',budget:'1000',travelers:'2',timeZone:'Asia/Tokyo',outboundMode:'flight',returnMode:'flight',interests:['Culture']});
   let saved=JSON.parse(store.get('travelpilot-trip'));
   assert.equal(saved.destination,'Kyoto, Japan');
   assert.equal(saved._workspace.others[0].trip.bookings[0].reference,'PRIVATE');
@@ -481,7 +623,8 @@ test('a failed new-trip save leaves the existing trip intact',async()=>{
   globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
   globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
   await import('../app.js?workspace-quota-test');
-  handlers.submit({target:{id:'new-trip-form',values:{destination:'Kyoto',start:'2027-06-01',end:'2027-06-03',budget:'1000',travelers:'2',timeZone:'Asia/Tokyo',interests:[]}},preventDefault(){}});
+  handlers.submit({target:{id:'new-trip-form',values:{boarding:'Delhi, India',destination:'Kyoto, Japan'}},preventDefault(){}});
+  handlers.submit({target:{id:'new-trip-form',values:{start:'2027-06-01',days:'3',budget:'1000',travelers:'2',timeZone:'Asia/Tokyo',outboundMode:'flight',returnMode:'flight',interests:[]}},preventDefault(){}});
   assert.equal(globalThis.localStorage.getItem('travelpilot-trip'),original);
   assert.match(modal.innerHTML,/could not be saved/);
 });
@@ -529,10 +672,18 @@ test('profile defaults persist independently and the OpenAI key stays in page me
   const storage=new Map([['travelpilot-trip',JSON.stringify(initial)]]),handlers={},app={innerHTML:''},modal={innerHTML:''},card={innerHTML:'',querySelector:()=>null},profileError={textContent:''},keyError={textContent:''};
   const oldFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=oldFetch;});
   globalThis.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)};
-  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'.assistant-card':card,'.profile-error':profileError,'.key-error':keyError}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.document={querySelector:selector=>{
+    if(selector==='#plan-progress')return modal.innerHTML.includes('id="plan-progress"')?{}:null;
+    return {'#app':app,'#modal-root':modal,'.assistant-card':card,'.profile-error':profileError,'.key-error':keyError}[selector]||null;
+  },addEventListener:(type,handler)=>{handlers[type]=handler;}};
   globalThis.FormData=class {constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
   const requests=[];
-  globalThis.fetch=async(url,options)=>{requests.push({url,options});return Response.json({answer:'Try the market.'});};
+  globalThis.fetch=async(url,options)=>{
+    const body=JSON.parse(options.body);requests.push({url,options,body});
+    return body.mode==='trip-setup'
+      ?Response.json({proposal:{summary:'A day-by-day draft',activities:[{date:body.context.tripDates[0],time:'10:00',durationMinutes:60,estimatedCostUSD:null,name:'Market',area:'Center',description:'Browse local food.',backup:'Visit a cafe.',category:'Food & drink'}]},travelCosts:{outboundUSD:20,returnUSD:25}})
+      :Response.json({answer:'Try the market.'});
+  };
   await import('../app.js?profile-test');
   const click=action=>handlers.click({target:{closest:query=>query==='[data-action]'?{dataset:{action}}:null,classList:{contains:()=>false}}});
   const submit=(id,values)=>handlers.submit({target:{id,values},preventDefault(){}});
@@ -542,6 +693,8 @@ test('profile defaults persist independently and the OpenAI key stays in page me
   assert.match(app.innerHTML,/&lt;Alex&gt;/);
   assert.equal(JSON.parse(storage.get('travelpilot-profile-v1')).homeCity,'Paris');
   click('new-trip');
+  assert.doesNotMatch(modal.innerHTML,/name="budget"/);
+  submit('new-trip-form',{boarding:'Paris, France',destination:'Kyoto, Japan'});
   assert.match(modal.innerHTML,/value="Europe\/Paris"/);
   assert.match(modal.innerHTML,/value="Food & drink" checked/);
   click('profile');
@@ -559,13 +712,18 @@ test('profile defaults persist independently and the OpenAI key stays in page me
   assert.equal(JSON.parse(requests[1].options.body).preferences,'Quiet art');
   click('local-assistant');
   click('enable-ai');
-  assert.match(modal.innerHTML,/Use profile key/);
-  click('use-profile-key');
-  submit('new-trip-form',{destination:'Kyoto',start:'2027-06-01',end:'2027-06-03',budget:'1000',travelers:'1',timeZone:'Asia/Tokyo',interests:['Food & drink']});
-  assert.match(app.innerHTML,/Local mode/);
+  assert.equal(modal.innerHTML,'');
+  assert.match(card.innerHTML,/OpenAI mode/);
+  submit('new-trip-form',{boarding:'Paris, France',destination:'Kyoto, Japan'});
+  submit('new-trip-form',{start:'2027-06-01',days:'3',budget:'1000',travelers:'1',timeZone:'Asia/Tokyo',outboundMode:'flight',returnMode:'flight',interests:['Food & drink']});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(app.innerHTML,/OpenAI mode/);
+  assert.match(modal.innerHTML,/Review your day-by-day recommendations/);
+  assert.equal(requests[2].options.headers['X-OpenAI-API-Key'],key);
+  assert.doesNotMatch(requests[2].options.body,/fixture_profile_key/);
   click('enable-ai');
-  assert.match(modal.innerHTML,/Use profile key/);
-  click('use-profile-key');
+  assert.equal(modal.innerHTML,'');
+  assert.match(card.innerHTML,/OpenAI mode/);
   let finish;
   globalThis.fetch=()=>new Promise(resolve=>{finish=resolve;});
   const pending=submit('chat-form',{question:'What next?'});
@@ -576,7 +734,8 @@ test('profile defaults persist independently and the OpenAI key stays in page me
   assert.doesNotMatch(card.innerHTML,/Late private response/);
   assert.match(card.innerHTML,/Local mode/);
   click('enable-ai');
-  assert.doesNotMatch(modal.innerHTML,/Use profile key/);
+  assert.match(modal.innerHTML,/Your profile/);
+  assert.doesNotMatch(modal.innerHTML,/Use AI for this trip|TravelPilot AI access code/);
   const before=storage.get('travelpilot-profile-v1');
   storage.set('travelpilot-profile-v1','changed elsewhere');
   submit('profile-form',{name:'Other',homeCity:'',timeZone:'',interests:[],aiPreferences:''});
@@ -705,17 +864,17 @@ test('login and signup make AI provider keys available in profile without persis
     assert.match(app.innerHTML,/Local mode/);
     click('profile');assert.match(modal.innerHTML,new RegExp(`${label} key is set for this page`));
     assert.match(modal.innerHTML,new RegExp(`value="${provider}" selected`));assert.ok(!modal.innerHTML.includes(key));
-    click('enable-ai');assert.match(modal.innerHTML,/Use profile key/);click('use-profile-key');
+    click('enable-ai');assert.equal(modal.innerHTML,'');assert.match(card.innerHTML,new RegExp(`${label} mode`));
     await submit('chat-form',{question:'What is nearby?'});
     const headers=requests.at(-1).options.headers;
     assert.equal(headers[provider==='openai'?'X-OpenAI-API-Key':'X-AI-API-Key'],key);
     if(provider!=='openai')assert.equal(headers['X-AI-Provider'],provider);
     assert.ok([...store.values()].every(value=>!value.includes(key)));
-    await click('sign-out');click('enable-ai');assert.doesNotMatch(modal.innerHTML,/Use profile key/);
+    await click('sign-out');click('enable-ai');assert.match(modal.innerHTML,/Your profile/);
   }
   fail=true;await account('login','gemini','fixture-failed-key-123456');assert.match(error.textContent,/Incorrect email or password/);
-  click('enable-ai');assert.doesNotMatch(modal.innerHTML,/Use profile key/);
-  fail=false;await account('login','unsplash','photo-key');click('enable-ai');assert.doesNotMatch(modal.innerHTML,/Use profile key/);
+  click('enable-ai');assert.match(modal.innerHTML,/Your profile/);
+  fail=false;await account('login','unsplash','photo-key');click('enable-ai');assert.match(modal.innerHTML,/Your profile/);
   await click('sign-out');
   await account('login','gemini','fixture-account-key-123456');
   submit('profile-key-form',{provider:'anthropic',apiKey:'fixture-manual-key-123456',model:''});
@@ -807,7 +966,8 @@ test('dashboard drafts survive updates but are cleared when starting another tri
   assert.equal(nodes[fields[0]].value,'');assert.equal(document.activeElement,nodes[fields[0]]);
   assert.match(app.innerHTML,/Packing progress/);
   nodes[fields[0]].value='Sunglasses';
-  handlers.submit({target:{id:'new-trip-form',values:{destination:'Tokyo',start:'2027-05-12',end:'2027-05-14',budget:'1000',travelers:'1',timeZone:'',interests:[]}},preventDefault(){}});
+  handlers.submit({target:{id:'new-trip-form',values:{boarding:'Paris, France',destination:'Tokyo, Japan'}},preventDefault(){}});
+  handlers.submit({target:{id:'new-trip-form',values:{start:'2027-05-12',days:'3',budget:'1000',travelers:'1',timeZone:'',outboundMode:'flight',returnMode:'flight',interests:[]}},preventDefault(){}});
   assert.equal(nodes[fields[0]].value,'');assert.equal(nodes[fields[1]].value,'');assert.equal(nodes[fields[2]].value,'');assert.equal(nodes['#currency-result'].textContent,'');
 });
 
@@ -838,7 +998,7 @@ test('itinerary navigation keeps the selected day visible and budget identifies 
   globalThis.localStorage={getItem:key=>key==='travelpilot-trip'?JSON.stringify(initial):null,setItem:()=>{}};
   globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':root,'.day-tabs':tabs,'[data-day="1"]':tab,'[data-day-step="1"]':next}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
   await import('../app.js?day-navigation-budget');
-  assert.match(app.innerHTML,/1 activity has an unknown cost, excluded from this estimate/);
+  assert.match(app.innerHTML,/activities or travel legs have an unknown cost/);
   assert.match(app.innerHTML,/\$18\.50/);
   assert.match(app.innerHTML,/data-day-step="-1" disabled/);
   const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
@@ -875,7 +1035,7 @@ test('an empty zero budget does not display as fully spent', async t => {
   globalThis.localStorage={getItem:key=>key==='travelpilot-trip'?JSON.stringify(initial):null,setItem:()=>{}};
   globalThis.document={querySelector:selector=>selector==='#app'?app:selector==='#modal-root'?{innerHTML:''}:null,addEventListener:()=>{}};
   await import('../app.js?empty-budget');
-  assert.match(app.innerHTML,/<div class="progress"><span style="width:0%">/);
+  assert.match(app.innerHTML,/<div class="progress [^"]*"><span style="width:0%">/);
 });
 
 test('removed bookings and split expenses can be undone until another trip change', async t => {
@@ -1115,6 +1275,7 @@ test('booking and expense day filters preserve totals and reveal records saved o
   submit('booking-form',{key:'',name:'Ferry',kind:'transport',status:'confirmed',day:'0',time:'',reference:'',notes:'',activityKey:''});
   assert.match(section('bookings'),/Ferry/);assert.match(status.textContent,/Showing all trip days/);
   await change('bookings','day');await change('expenses','day');
-  submit('new-trip-form',{destination:'Kyoto',start:'2027-06-01',end:'2027-06-03',budget:'1000',travelers:'1',timeZone:'',interests:[]});
+  submit('new-trip-form',{boarding:'Paris, France',destination:'Kyoto, Japan'});
+  submit('new-trip-form',{start:'2027-06-01',days:'3',budget:'1000',travelers:'1',timeZone:'',outboundMode:'flight',returnMode:'flight',interests:[]});
   assert.match(section('bookings'),/value="all" selected/);assert.match(section('expense'),/value="all" selected/);
 });

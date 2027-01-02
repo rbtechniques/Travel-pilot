@@ -9,6 +9,7 @@ export function assistantContext(trip, selectedDay, now = new Date(), weather = 
   // Prefer the selected day when very large trips need to be trimmed.
   const prioritizeDay = items => [...items.filter(a => a.day === selectedDay), ...items.filter(a => a.day !== selectedDay)];
   return {
+    boarding: clip(trip.boarding || ''),
     destination: clip(trip.destination),
     timeZone,
     localToday: localDate(now,timeZone),
@@ -23,6 +24,7 @@ export function assistantContext(trip, selectedDay, now = new Date(), weather = 
     estimatedCostsUSD: totals(trip),
     actualSpendingUSD: expenseTotal(trip),
     unknownActivityCosts: activities.filter(a => a.cost == null).length,
+    unknownTransportLegs: Number(trip.transportUnknown||0),
     activities: prioritizeDay(activities).slice(0,80).map(a => ({
       date: dateAt(trip.start,a.day), time:a.time, name:clip(a.name), area:clip(a.area),
       durationMinutes:a.duration, estimatedCostUSD:a.cost ?? null, backup:clip(a.backup), opensAtHour:a.open, closesAtHour:a.close,

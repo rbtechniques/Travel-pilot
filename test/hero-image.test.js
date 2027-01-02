@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHeroImageController } from '../hero-image.js';
+import { createHeroImageController, fetchSuggestionImage } from '../hero-image.js';
 
 const page=(name)=>({ok:true,json:async()=>({query:{pages:{1:{thumbnail:{source:`https://upload.wikimedia.org/${name}.jpg`},pageimage:`${name}.jpg`,coordinates:[{globe:'earth'}]}}}})});
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -8,6 +8,21 @@ function hero() {
   const photo={hidden:true},credit={hidden:true};
   return {photo,credit,querySelector:selector=>selector==='.hero-image'?photo:credit};
 }
+
+test('suggestion photos use Wikimedia search and accept only attributed image hosts',async()=>{
+  let requestUrl;
+  const image=await fetchSuggestionImage('Local market, Old town, Amritsar',async url=>{
+    requestUrl=url;
+    return {ok:true,json:async()=>({query:{pages:{1:{thumbnail:{source:'https://upload.wikimedia.org/market.jpg'},pageimage:'Market.jpg',title:'Local market'}}}})};
+  });
+  const params=new URL(requestUrl).searchParams;
+  assert.equal(params.get('generator'),'search');
+  assert.equal(params.get('origin'),'*');
+  assert.equal(image.url,'https://upload.wikimedia.org/market.jpg');
+  assert.equal(image.credit,'https://en.wikipedia.org/wiki/File:Market.jpg');
+  const untrusted=await fetchSuggestionImage('Unsafe place',async()=>({ok:true,json:async()=>({query:{pages:{1:{thumbnail:{source:'https://example.com/image.jpg'},pageimage:'Unsafe.jpg',title:'Unsafe place'}}}})}));
+  assert.equal(untrusted,null);
+});
 
 test('banner follows the current destination and ignores late results',async()=>{
   let view=hero();

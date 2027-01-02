@@ -99,5 +99,11 @@ export function parseBackup(text) {
   const timeZone=str(source.timeZone ?? '',100,true);if(!validTimeZone(timeZone))fail();
   let weatherLocation=null;
   if(source.weatherLocation!=null){const loc=source.weatherLocation;if(!validWeatherLocation(loc))fail();weatherLocation={name:loc.name,admin:loc.admin,country:loc.country,latitude:loc.latitude,longitude:loc.longitude,timeZone:loc.timeZone};}
-  return {destination:str(source.destination,200,true),timeZone,weatherLocation,start,end,budget:number(source.budget,0,100000000),interests:arr(source.interests,30).map(v=>str(v,100)),hotel:str(source.hotel,200,true),hotelArea:str(source.hotelArea,200,true),hotelCost:number(source.hotelCost,0,100000000),stays,transport:str(source.transport,200,true),transportCost:number(source.transportCost,0,100000000),travelers:number(source.travelers,1,20,true),activities,excluded:arr(source.excluded ?? [],1000).map(v=>str(v,200)),packing,expenses,bookings,...(source.groupMembers==null?{}:{groupMembers}),...(source.groupPayments==null?{}:{groupPayments})};
+  let travelCosts;
+  if(source.travelCosts!=null) {
+    const leg=value=>{if(!value||typeof value!=='object'||Array.isArray(value)||!['flight','train','bus'].includes(value.mode))fail();return {mode:value.mode,costUSD:value.costUSD===null?null:number(value.costUSD,0,100000)};};
+    travelCosts={outbound:leg(source.travelCosts.outbound),return:leg(source.travelCosts.return)};
+  }
+  const transportUnknown=source.transportUnknown===undefined?Number(Boolean(travelCosts?.outbound.costUSD===null))+Number(Boolean(travelCosts?.return.costUSD===null)):number(source.transportUnknown,0,2,true);
+  return {boarding:str(source.boarding ?? '',200,true),destination:str(source.destination,200,true),timeZone,weatherLocation,start,end,budget:number(source.budget,0,100000000),interests:arr(source.interests,30).map(v=>str(v,100)),hotel:str(source.hotel,200,true),hotelArea:str(source.hotelArea,200,true),hotelCost:number(source.hotelCost,0,100000000),stays,transport:str(source.transport,200,true),transportCost:number(source.transportCost,0,100000000),transportUnknown,...(travelCosts?{travelCosts}:{}),travelers:number(source.travelers,1,20,true),activities,excluded:arr(source.excluded ?? [],1000).map(v=>str(v,200)),packing,expenses,bookings,...(source.groupMembers==null?{}:{groupMembers}),...(source.groupPayments==null?{}:{groupPayments})};
 }

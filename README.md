@@ -26,18 +26,9 @@ Requires Node.js 18 or later. Run `npm ci` to install the local OCR assets, then
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-### Enable OpenAI chat
+### Enable AI
 
-1. Set `OPENAI_API_KEY` in the server process environment.
-2. Set `TRAVELPILOT_AI_ACCESS_CODE` to a long, randomly generated private code (16–128 printable ASCII characters, no spaces). This code controls access to paid requests and is separate from the OpenAI key. Use HTTPS for a remote deployment.
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:c183dddaa86ad03ce913ef219272c508558f0fc43f49a17fb4ba9d9e8e3e1344 -->
-
-3. Optionally set `OPENAI_MODEL` to another Responses API model available to your project. The default is `gpt-4.1-mini`.
-
-<!-- /coderabbit-ai-generated:v1 -->
-4. Start or restart the server with `npm start`. Choose **Use AI** in the assistant and enter the TravelPilot access code.
+Open **Profile → AI connection**, choose OpenAI, Anthropic, or Gemini, enter that provider's API key, and save it. **Use AI** automatically uses the key already set for this page; if no key is set, it opens Profile so you can configure one. The key stays in page memory and is cleared on reload or sign-out. Switching trips turns AI off; choose **Use AI** to re-enable the configured provider. Use HTTPS on remote deployments.
 
 <!-- coderabbit-ai-generated:v1 -->
 
@@ -47,7 +38,7 @@ Requires Node.js 18 or later. Run `npm ci` to install the local OCR assets, then
 
 <!-- coderabbit-ai-generated-section:v1:2a0c90f0102dc608d952684952ab8017d1522b89bd7e6f7370e0fac13b90d774 -->
 
-The server sends the current question, up to six recent chat messages, and a reduced trip summary to the [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) with response storage disabled. Booking references, booking notes, individual expenses, and packing items are excluded from that summary. Keep sensitive details out of chat messages and planning preferences. The access code and chat stay in page memory. If the provider is unavailable, the app labels and shows a local answer.
+The server sends the current question, up to six recent chat messages, and a reduced trip summary to the selected provider. Booking references, booking notes, individual expenses, and packing items are excluded from that summary. Keep sensitive details out of chat messages and planning preferences. The key and chat stay in page memory. If the provider is unavailable, the app labels and shows a local answer.
 
 <!-- coderabbit-ai-generated:v1 -->
 
@@ -71,7 +62,9 @@ Under **Travel details → Manage nightly stays**, set a different place, area, 
 
 <!-- coderabbit-ai-generated-section:v1:6c0a8d1fe5a58b4cb2413aff40defd89782eea81144c1def827494dfc0a1fb18 -->
 
-With AI enabled, choose **AI ideas** to request up to 12 suggested activities. Review and select ideas before adding them; the app flags timing conflicts and estimated budget overruns. Existing activities and bookings remain in place.
+Creating a trip starts with the boarding city and destination. The next step collects a start date, trip length, budget, travelers, interests, and separate outbound/return modes. Domestic routes can use air, train, or bus; international or unclear country pairs show air only. With a provider key configured, TravelPilot then requests a day-by-day plan and separate rough USD estimates for both travel legs. Each known leg estimate has a $5 minimum; unknown prices remain marked TBD. These are AI estimates, not live fares. If no key is set, Profile opens and saving the key continues the request. If recommendations fail, choose **Go with starter plan** or **Try again** to repeat the same request.
+
+Review suggestions with none selected initially. Suggestions include local food ideas and Wikimedia thumbnails with source links when available. Toggle a suggestion to add or remove it; the estimated-total meter includes travel costs, updates against the trip budget, and turns red with a **Budget overloaded** message when over. For existing trips, choose **AI ideas** to request up to 12 activities; accepted ideas are added without changing existing activities or bookings.
 
 For an unavailable activity, open **Change plan** and choose **AI alternatives**. Review one replacement at a time against the remaining schedule and budget. Replacing an activity does not change or cancel any linked bookings; review those records manually. Saved backups keep the original time but require their location, availability, and cost to be confirmed. The model cannot verify live availability, hours, routes, or prices, so confirm those details before booking.
 
@@ -97,7 +90,7 @@ For an unavailable activity, open **Change plan** and choose **AI alternatives**
 
 <!-- coderabbit-ai-generated-section:v1:df91f5f239d330fe8618a76eeb63dc36a6ba6e0341b392a834a976d89b7ee80e -->
 
-Trip data is stored in the browser's local storage. Use **My trips** to create, open, or delete separate trips. Existing single-trip data stays available when you create another trip. Switching trips clears the current chat, AI access code, and in-memory forecast. Export a JSON backup from each trip to move or retain it; restoring a backup replaces only the current trip. Reload any older TravelPilot tabs before managing multiple trips.
+Trip data is stored in the browser's local storage. Use **My trips** to create, open, or delete separate trips. Existing single-trip data stays available when you create another trip. Switching trips clears the current chat, turns AI off, and clears the in-memory forecast; choose **Use AI** to reactivate the key already set in Profile. Export a JSON backup from each trip to move or retain it; restoring a backup replaces only the current trip. Reload any older TravelPilot tabs before managing multiple trips.
 
 <!-- coderabbit-ai-generated:v1 -->
 
@@ -125,7 +118,7 @@ Use **Log in / Sign up** to create an email and password account or log in. Choo
 
 <!-- coderabbit-ai-generated-section:v1:e2ee3dbe26bdbdfdc577e2a8a5266bba66095f23aee843a46b3328be2e7943ed -->
 
-The account API key stays in server memory for the eight-hour session and is discarded on logout, expiry, or server restart; enter it again when logging in. An OpenAI, Anthropic, or Gemini key entered at login or signup is also available in Profile for this page. Choose Use AI to use it for the assistant. This page copy is cleared on sign out or reload; Unsplash keys are only used for photos. Passwords are stored as salted scrypt hashes in `~/.travelpilot/accounts` (override with `TRAVELPILOT_ACCOUNT_DIR`). Back up that directory to preserve accounts. Sessions are local to one server process; this simple file store is intended for a single server instance. Use HTTPS for remote deployment and set `NODE_ENV=production` or `TRAVELPILOT_SECURE_COOKIES=1` to require secure session cookies. Accounts do not sync or isolate trips: trip and profile data still belong to the browser on this device. Email verification and password recovery are not provided.
+The account API key stays in server memory for the eight-hour session and is discarded on logout, expiry, or server restart; enter it again when logging in. An OpenAI, Anthropic, or Gemini key entered at login or signup is also available in Profile for this page and is used automatically when you choose **Use AI**. This page copy is cleared on sign out or reload; Unsplash keys are only used for photos. Passwords are stored as salted scrypt hashes in `~/.travelpilot/accounts` (override with `TRAVELPILOT_ACCOUNT_DIR`). Back up that directory to preserve accounts. Sessions are local to one server process; this simple file store is intended for a single server instance. Use HTTPS for remote deployment and set `NODE_ENV=production` or `TRAVELPILOT_SECURE_COOKIES=1` to require secure session cookies. Accounts do not sync or isolate trips: trip and profile data still belong to the browser on this device. Email verification and password recovery are not provided.
 
 <!-- /coderabbit-ai-generated:v1 -->
 

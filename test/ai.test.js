@@ -89,11 +89,35 @@ test('AI ideas use structured output and reject malformed provider responses',as
   assert.equal((await result.json()).proposal.activities[0].name,'Art walk');
   assert.equal(request.text.format.type,'json_schema');
   assert.equal(request.text.format.strict,true);
+  assert.equal(request.text.format.schema.properties.activities.maxItems,31);
+  assert.deepEqual(request.text.format.schema.properties.activities.items.properties.category.enum,['Culture','Sightseeing','Food & drink','Experience']);
+  assert.match(request.instructions,/not live web search/i);
+  assert.match(request.instructions,/both the start and end dates are inclusive/i);
   assert.equal(request.store,false);
   assert.match(request.input[0].content,/Art/);
   assert.equal((await fetch(base+'/proposal.js')).status,200);
   const broken=await withServer(t,{env,fetchImpl:async()=>Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'{"summary":"Ideas","activities":[{"name":"bad"}]}'}]}]})});
   assert.equal((await broken.send({mode:'plan',context})).status,502);
+});
+
+test('new-trip setup validates separate travel estimates and blocks ground transport across countries',async t=>{
+  const proposal={summary:'A local food and culture plan',activities:[{date:'2027-05-12',time:'12:00',durationMinutes:60,estimatedCostUSD:12,name:'Local market',area:'Old town',description:'Try regional food.',backup:'Cafe',category:'Food & drink'}]};
+  let request;
+  const {send}=await withServer(t,{env,fetchImpl:async(url,options)=>{
+    request=JSON.parse(options.body);
+    return Response.json({status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({...proposal,travelCosts:{outboundUSD:30,returnUSD:35}})}]}]});
+  }});
+  const context={...defaultTrip,boarding:'Delhi, India',destination:'Amritsar, Punjab, India'};
+  const response=await send({mode:'trip-setup',context,travelModes:{outbound:'train',return:'bus'},preferences:'Local food'});
+  assert.equal(response.status,200);
+  assert.deepEqual((await response.json()).travelCosts,{outboundUSD:30,returnUSD:35});
+  assert.equal(request.text.format.schema.required.includes('travelCosts'),true);
+  assert.equal(request.text.format.schema.properties.activities.items.properties.category.enum.includes('Food & drink'),true);
+  assert.match(request.instructions,/rough AI estimates, not live fares/i);
+  assert.match(request.instructions,/local food or drink suggestion on each trip day/i);
+  assert.match(request.input[0].content,/outbound":"train","return":"bus/);
+  const invalid=await send({mode:'trip-setup',context:{...context,destination:'Kyoto, Japan'},travelModes:{outbound:'train',return:'flight'}});
+  assert.equal(invalid.status,400);
 });
 
 test('alternative requests identify one unavailable activity and use independent options',async t=>{
@@ -143,7 +167,8 @@ test('Anthropic and Gemini personal keys use fixed provider endpoints for chat a
   const {base}=await withServer(t,{env:{},fetchImpl:async(url,options)=>{
     const body=JSON.parse(options.body);seen.push({url,headers:options.headers,body});
     const plan=Boolean(body.output_config || body.generationConfig?.responseMimeType);
-    const text=plan?JSON.stringify(proposal):'Explore the gallery.';
+    const setup=Boolean(body.output_config?.format?.schema?.required?.includes('travelCosts') || body.generationConfig?.responseJsonSchema?.required?.includes('travelCosts'));
+    const text=setup?JSON.stringify({...proposal,travelCosts:{outboundUSD:10,returnUSD:12}}):plan?JSON.stringify(proposal):'Explore the gallery.';
     return url.includes('anthropic')?Response.json({stop_reason:'end_turn',content:[{type:'text',text}]}):Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text}]}}]});
   }});
   for(const provider of ['anthropic','gemini']){
@@ -152,15 +177,24 @@ test('Anthropic and Gemini personal keys use fixed provider endpoints for chat a
     assert.deepEqual(await chat.json(),{answer:'Explore the gallery.'});
     const plan=await fetch(base+'/api/assistant',{method:'POST',headers,body:JSON.stringify({mode:'plan',context})});
     assert.equal((await plan.json()).proposal.activities[0].name,'Gallery');
+    const setup=await fetch(base+'/api/assistant',{method:'POST',headers,body:JSON.stringify({mode:'trip-setup',context:{...context,boarding:'Delhi, India',destination:'Amritsar, India'},travelModes:{outbound:'train',return:'bus'}})});
+    assert.deepEqual((await setup.json()).travelCosts,{outboundUSD:10,returnUSD:12});
   }
   assert.equal(seen[0].url,'https://api.anthropic.com/v1/messages');
   assert.equal(seen[0].headers['x-api-key'],'fixture-provider-key-12345');
   assert.equal(seen[1].body.output_config.format.type,'json_schema');
-  assert.equal(seen[2].url,'https://generativelanguage.googleapis.com/v1beta/models/fixture-model:generateContent');
-  assert.equal(seen[2].headers['x-goog-api-key'],'fixture-provider-key-12345');
-  assert.equal(seen[3].body.generationConfig.responseMimeType,'application/json');
+  assert.equal(seen[2].body.output_config.format.schema.required.includes('travelCosts'),true);
+  assert.equal(seen[3].url,'https://generativelanguage.googleapis.com/v1beta/models/fixture-model:generateContent');
+  assert.equal(seen[3].headers['x-goog-api-key'],'fixture-provider-key-12345');
+  assert.equal(seen[4].body.generationConfig.responseMimeType,'application/json');
+  assert.equal(seen[5].body.generationConfig.responseJsonSchema.required.includes('travelCosts'),true);
+  assert.equal(seen[5].body.generationConfig.responseJsonSchema.additionalProperties,undefined);
+  assert.equal(seen[5].body.generationConfig.responseJsonSchema.properties.activities.maxItems,undefined);
+  assert.equal(seen[5].body.generationConfig.responseJsonSchema.properties.activities.items.additionalProperties,undefined);
+  assert.equal(seen[5].body.generationConfig.responseJsonSchema.properties.activities.items.properties.estimatedCostUSD.type,'number');
+  assert.equal(seen[5].body.generationConfig.responseJsonSchema.properties.activities.items.properties.estimatedCostUSD.nullable,true);
   const bad=await fetch(base+'/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','X-AI-Provider':'evil','X-AI-API-Key':'fixture-provider-key-12345'},body:JSON.stringify(payload)});
-  assert.equal(bad.status,400);assert.equal(seen.length,4);
+  assert.equal(bad.status,400);assert.equal(seen.length,6);
 });
 
 test('AI Ideas reports provider model and output failures without exposing diagnostics',async t=>{
