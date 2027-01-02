@@ -822,11 +822,7 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
 .ai-idea:hover{background:#ffffff08}
 .ai-idea:focus-within{outline:2px solid #8bb58b;outline-offset:-2px}
 .ai-idea>input.ai-idea-toggle{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.ai-idea-image{position:relative;display:grid;place-items:center;width:64px;height:68px;overflow:hidden;border-radius:8px;background:#ffffff0b;color:#9eb8a4}
-.ai-idea-image-placeholder[hidden]{display:none}
-.ai-idea-image img{width:100%;height:100%;object-fit:cover}
-.ai-idea-image-placeholder{display:grid;place-items:center;width:100%;height:100%;color:#9eb8a4}
-.ai-idea-image a{position:absolute;right:3px;bottom:3px;left:3px;overflow:hidden;border-radius:4px;background:#10271fdd;color:#e5f1e7;font-size:8px;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
+.ai-idea-image{display:grid;place-items:center;width:64px;height:68px;color:#9eb8a4}
 .ai-idea>span.ai-idea-copy{display:grid;gap:5px;min-width:0;color:#d5ded5;line-height:1.5;overflow-wrap:anywhere}
 .ai-idea-copy strong{color:#f8f3e8;font-size:13px}
 .ai-idea-copy small{color:#bdcbbf}
@@ -847,6 +843,19 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
 .ai-budget-remaining{color:#c0cec2;font-size:10px}
 .ai-budget-remaining.is-over{color:#e8a08c;font-weight:700}
 .ai-review-footer .modal-actions{margin-top:13px}
+.ai-ideas-modal{height:min(90vh,900px);height:min(90dvh,900px);display:flex;flex-direction:column;overflow:hidden}
+.ai-ideas-modal .modal-heading{flex:none}
+.ai-ideas-modal .modal-heading h2{font-size:20px;font-weight:900;letter-spacing:-.3px}
+.ai-ideas-modal .modal-subtitle{flex:none;margin:6px 0 8px;font-size:11px;line-height:1.45}
+.ai-ideas-modal .ai-suggestions-heading{flex:none;margin:10px 0 4px;padding-top:8px}
+.ai-ideas-modal .ai-ideas-list{flex:1 1 0;min-height:0;max-height:none}
+.ai-ideas-modal .ai-review-footer{position:relative;bottom:auto;flex:none;margin:0 -28px -28px;padding:9px 28px 12px}
+.ai-ideas-modal .ai-budget-labels{font-size:10px}
+.ai-ideas-modal .ai-budget-labels strong{font-size:12px}
+.ai-ideas-modal .ai-travel-estimate{gap:3px 12px;margin:6px 0}
+.ai-ideas-modal .ai-budget-track{height:5px;margin:6px 0 4px}
+.ai-ideas-modal .ai-budget-remaining{font-size:9px}
+.ai-ideas-modal .ai-review-footer .modal-actions{margin-top:8px}
 .progress.is-over span{background:#c78672}
 .route-next-step{grid-column:1/-1;margin:0;color:#6b816f;font-size:12px}
 .transport-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -855,6 +864,7 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
 .transport-choice label{display:grid;gap:6px}
 @media(max-width:600px){
   .ai-review-footer{margin:12px -20px -20px;padding:12px 20px 16px}
+  .ai-ideas-modal .ai-review-footer{margin:0 -20px -20px;padding:8px 20px 10px}
   .ai-idea{grid-template-columns:54px minmax(0,1fr) auto;gap:8px;padding:11px 6px}
   .ai-idea-image{width:54px;height:60px}
   .ai-idea-add{min-height:30px;padding:0 9px;font-size:11px}

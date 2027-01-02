@@ -4,7 +4,7 @@ import { TRIP_STORAGE_KEY, TRIP_LIMIT, TripStorageError, decodeTripStorage, enco
 import { searchLocations, fetchForecast, weatherDescription, weatherAdvisories, freshForecast, locationKey } from './weather.js';
 import { parseProposal, evaluateProposal, evaluateAlternative, makeBackupActivity } from './proposal.js';
 import { assistantContext } from './assistant-context.js';
-import { createHeroImageController, fetchSuggestionImage } from './hero-image.js';
+import { createHeroImageController } from './hero-image.js';
 import { availableSlots, calendarText, backupText, parseBackup } from './portability.js';
 import { defaultTrip, buildItinerary, planItinerary, itineraryConstraintReport, daysBetween, dateAt, minutes, timeString, travelMinutes, conflicts, totals, dailyTotals, itineraryText, answerQuestion, openingWarnings, previewDelay, expenseTotal, bookingAlerts, bookingMismatches, stayForNight, validTimeZone, tripTimeZone, localDate } from './planner.js';
 import { createDisruption, normalizeBooking, normalizeDisruption, disruptionAlerts } from './disruption-model.js';
@@ -18,8 +18,7 @@ import { finalTripSummary, offlineDashboardHtml } from './dashboard-export.js';
 const $ = (selector, root=document) => root.querySelector(selector);
 const phpMode=globalThis.TRAVELPILOT_PHP===true;
 const apiUrl=path=>phpMode?`./api.php?route=${encodeURIComponent(path.slice(5))}`:path;
-let accountEmail=null, accountSequence=0, tripSelectionMode=false, autoDraftAfterAISetup=false, pendingTripRoute=null, suggestionImageObserver=null;
-const suggestionImageCache=new Map(), suggestionImageRequests=new Map();
+let accountEmail=null, accountSequence=0, tripSelectionMode=false, autoDraftAfterAISetup=false, pendingTripRoute=null;
 const selectedTripIds=new Set();
 let visibleDestinationBackground=null, destinationBackgroundSequence=0, destinationBackgroundTimer=null;
 function setDestinationBackground(url,{preserve=false}={}) {
@@ -72,7 +71,7 @@ function setDestinationBackground(url,{preserve=false}={}) {
 const updateHeroImage=createHeroImageController({getHero:()=>$('.hero'),setBackground:setDestinationBackground});
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = value => {const amount=Number(value || 0);return `$${amount.toLocaleString('en-US',{minimumFractionDigits:Number.isInteger(amount)?0:2,maximumFractionDigits:3})}`;};
-const icon = (name, size=18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${({grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',map:'<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6ZM9 3v15M15 6v15"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M16 15h2"/>',spark:'<path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3ZM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/>',chevron:'<path d="m9 18 6-6-6-6"/>',down:'<path d="m7 10 5 5 5-5"/>',plus:'<path d="M12 5v14M5 12h14"/>',plane:'<path d="m22 2-7 20-4-9-9-4 20-7ZM11 13l11-11"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',arrow:'<path d="M5 12h14M14 7l5 5-5 5"/>',edit:'<path d="m4 20 4-.8L19 8l-3-3L5 16l-1 4ZM14 7l3 3"/>',close:'<path d="M18 6 6 18M6 6l12 12"/>',check:'<path d="m5 12 4 4L19 6"/>',coffee:'<path d="M4 8h13v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8ZM17 9h2a2 2 0 0 1 0 4h-2M7 3v2M12 3v2M3 21h16"/>',bed:'<path d="M3 18V7M3 15h18v3M5 15v-5h5a3 3 0 0 1 3 3v2M13 11h5a3 3 0 0 1 3 3v1"/>',alert:'<path d="M12 3 2 21h20L12 3ZM12 9v5M12 17h.01"/>',route:'<circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h6a4 4 0 0 1 0 8H9a4 4 0 0 0-4 4h12"/>',send:'<path d="m22 2-7 20-4-9-9-4 20-7ZM11 13l11-11"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'})[name] || ''}</svg>`;
+const icon = (name, size=18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${({grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',map:'<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6ZM9 3v15M15 6v15"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M16 15h2"/>',spark:'<path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3ZM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/>',chevron:'<path d="m9 18 6-6-6-6"/>',down:'<path d="m7 10 5 5 5-5"/>',plus:'<path d="M12 5v14M5 12h14"/>',plane:'<path d="m22 2-7 20-4-9-9-4 20-7ZM11 13l11-11"/>',fork:'<path d="M6 3v7M10 3v7M14 3v7M6 8h8M10 10v11"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',arrow:'<path d="M5 12h14M14 7l5 5-5 5"/>',edit:'<path d="m4 20 4-.8L19 8l-3-3L5 16l-1 4ZM14 7l3 3"/>',close:'<path d="M18 6 6 18M6 6l12 12"/>',check:'<path d="m5 12 4 4L19 6"/>',coffee:'<path d="M4 8h13v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8ZM17 9h2a2 2 0 0 1 0 4h-2M7 3v2M12 3v2M3 21h16"/>',bed:'<path d="M3 18V7M3 15h18v3M5 15v-5h5a3 3 0 0 1 3 3v2M13 11h5a3 3 0 0 1 3 3v1"/>',alert:'<path d="M12 3 2 21h20L12 3ZM12 9v5M12 17h.01"/>',route:'<circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h6a4 4 0 0 1 0 8H9a4 4 0 0 0-4 4h12"/>',send:'<path d="m22 2-7 20-4-9-9-4 20-7ZM11 13l11-11"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'})[name] || ''}</svg>`;
 let trip, workspace=null, savedRaw=null, lastGoodTrip, lastGoodWorkspace=null, storageProblem='';
 try {
   savedRaw=localStorage.getItem(TRIP_STORAGE_KEY);
@@ -1184,45 +1183,6 @@ async function generateIdeas(preferences, targetKey='',{replacePlan=false,tripSe
     else modal('AI itinerary ideas', `<div class="conflict">${icon('alert',17)} <span>${escape(message)}</span></div><div class="modal-actions"><button class="button button-outline" data-action="close-modal">Close</button><button class="button button-outline" data-action="profile">AI settings</button>${targetKey?`<button class="button button-primary" data-ai-alternatives="${escape(targetKey)}">Try again</button>`:`<button class="button button-primary" data-action="ai-ideas">Try again</button>`}</div>`);
   } finally { clearTimeout(timeout); }
 }
-function loadSuggestionImage(img,item,index,proposal) {
-  const query=`${item.name}, ${item.area}, ${trip.destination}`.slice(0,300),cached=suggestionImageCache.get(query);
-  const show=image=>{
-    if(pendingProposal?.proposal!==proposal)return;
-    const current=$(`[data-ai-image="${index}"]`),slot=current?.closest?.('.ai-idea-image');
-    if(!current || !slot)return;
-    const placeholder=slot.querySelector('.ai-idea-image-placeholder'),credit=slot.querySelector('[data-ai-image-credit]');
-    if(!image){if(placeholder)placeholder.textContent='Photo unavailable';return;}
-    current.onload=()=>{current.hidden=false;if(placeholder)placeholder.hidden=true;};
-    current.onerror=()=>{current.hidden=true;if(placeholder){placeholder.hidden=false;placeholder.textContent='Photo unavailable';}};
-    if(credit){credit.href=image.credit;credit.textContent=`Photo: ${image.title}`;credit.hidden=false;}
-    current.src=image.url;
-  };
-  if(cached!==undefined){show(cached);return;}
-  let request=suggestionImageRequests.get(query);
-  if(!request){
-    request=fetchSuggestionImage(query).catch(()=>null);
-    suggestionImageRequests.set(query,request);
-    request.then(image=>{suggestionImageCache.set(query,image);suggestionImageRequests.delete(query);show(image);});
-  }else request.then(show);
-}
-function renderSuggestionImages(proposal) {
-  suggestionImageObserver?.disconnect();suggestionImageObserver=null;
-  const slots=[...($('#modal-root')?.querySelectorAll?.('[data-ai-image-slot]')||[])];
-  if(!slots.length)return;
-  if(typeof IntersectionObserver==='undefined'){
-    slots.forEach(slot=>{const index=Number(slot.dataset.aiImageSlot),img=slot.querySelector('[data-ai-image]');if(img)loadSuggestionImage(img,proposal.activities[index],index,proposal);});
-    return;
-  }
-  suggestionImageObserver=new IntersectionObserver(entries=>{
-    for(const entry of entries){
-      if(!entry.isIntersecting)continue;
-      const slot=entry.target,index=Number(slot.dataset.aiImageSlot),img=slot.querySelector('[data-ai-image]');
-      suggestionImageObserver?.unobserve(slot);
-      if(img)loadSuggestionImage(img,proposal.activities[index],index,proposal);
-    }
-  },{root:$('#modal-root .ai-ideas-list'),rootMargin:'80px'});
-  slots.forEach(slot=>suggestionImageObserver.observe(slot));
-}
 function renderIdeasReview({focusIndex=null,scrollTop=null,modalScrollTop=null}={}) {
   if(!pendingProposal)return;
   const {proposal,selected,targetKey,replacePlan=false}=pendingProposal, replacing=Boolean(targetKey);
@@ -1230,7 +1190,8 @@ function renderIdeasReview({focusIndex=null,scrollTop=null,modalScrollTop=null}=
   const preview=replacing?evaluateAlternative(trip,proposal,selected,targetKey):evaluateProposal(baseTrip,proposal,selected);
   const ideaMarkup=(item,index)=>{
     const isSelected=selected.includes(index),amount=item.estimatedCostUSD===null?'TBD':money(item.estimatedCostUSD);
-    return `<label class="ai-idea ${isSelected?'is-selected':''}"><input class="ai-idea-toggle" type="${replacing?'radio':'checkbox'}" ${replacing?'name="alternative"':''} data-ai-choice="${index}" aria-label="${isSelected?'Remove':'Add'} ${escape(item.name)}${item.estimatedCostUSD===null?', cost unknown':`, estimated ${amount}`}" ${isSelected?'checked':''}><span class="ai-idea-image" data-ai-image-slot="${index}"><span class="ai-idea-image-placeholder" aria-hidden="true">${icon('map',17)}</span><img data-ai-image="${index}" alt="" loading="eager" hidden><a data-ai-image-credit="${index}" target="_blank" rel="noopener noreferrer" hidden></a></span><span class="ai-idea-copy"><small class="category">${escape(item.category)}</small><strong>${escape(item.name)}</strong><small>${escape(item.time)} · ${duration(item.durationMinutes)} · ${escape(item.area)} · ${item.estimatedCostUSD===null?'Cost unknown':`AI estimate ${amount}`}</small><span>${escape(item.description)}</span>${item.backup?`<small>Backup: ${escape(item.backup)}</small>`:''}</span><span class="ai-idea-add" aria-hidden="true">${isSelected?'−':'+'} ${amount}</span></label>`;
+    const suggestionIcon=item.category==='Food & drink'?'fork':'plane';
+    return `<label class="ai-idea ${isSelected?'is-selected':''}"><input class="ai-idea-toggle" type="${replacing?'radio':'checkbox'}" ${replacing?'name="alternative"':''} data-ai-choice="${index}" aria-label="${isSelected?'Remove':'Add'} ${escape(item.name)}${item.estimatedCostUSD===null?', cost unknown':`, estimated ${amount}`}" ${isSelected?'checked':''}><span class="ai-idea-image" aria-hidden="true">${icon(suggestionIcon,24)}</span><span class="ai-idea-copy"><small class="category">${escape(item.category)}</small><strong>${escape(item.name)}</strong><small>${escape(item.time)} · ${duration(item.durationMinutes)} · ${escape(item.area)} · ${item.estimatedCostUSD===null?'Cost unknown':`AI estimate ${amount}`}</small><span>${escape(item.description)}</span>${item.backup?`<small>Backup: ${escape(item.backup)}</small>`:''}</span><span class="ai-idea-add" aria-hidden="true">${isSelected?'−':'+'} ${amount}</span></label>`;
   };
   const ideaList=replacing
     ? proposal.activities.map(ideaMarkup).join('')
@@ -1243,8 +1204,7 @@ function renderIdeasReview({focusIndex=null,scrollTop=null,modalScrollTop=null}=
   const remaining=Math.max(0,trip.budget-preview.total),overBudget=preview.total>trip.budget;
   const travelSummary=trip.travelCosts?`<div class="ai-travel-estimate"><span>Outbound · ${escape(trip.travelCosts.outbound.mode)}</span><strong>${trip.travelCosts.outbound.costUSD===null?'TBD':money(trip.travelCosts.outbound.costUSD)}</strong><span>Return · ${escape(trip.travelCosts.return.mode)}</span><strong>${trip.travelCosts.return.costUSD===null?'TBD':money(trip.travelCosts.return.costUSD)}</strong></div>`:'';
   const reviewFooter=`<div class="ai-review-footer"><div class="ai-budget-meter" aria-live="polite"><div class="ai-budget-labels"><span>Estimated trip total <strong>${money(preview.total)}${preview.unknown?' + TBD':''}</strong></span><span>Trip budget <strong>${money(trip.budget)}</strong></span></div>${travelSummary}<div class="ai-budget-track ${overBudget?'is-over':''}" role="progressbar" aria-label="Estimated trip budget used" aria-valuemin="0" aria-valuemax="${Math.max(1,trip.budget)}" aria-valuenow="${Math.min(Math.max(0,preview.total),Math.max(1,trip.budget))}" aria-valuetext="${money(preview.total)} of ${money(trip.budget)}"><span style="width:${budgetFill}%"></span></div><div class="ai-budget-remaining ${overBudget?'is-over':''}">${overBudget?'Budget overloaded':`${money(remaining)} remaining`}${preview.unknown?` · ${preview.unknown} cost${preview.unknown===1?'':'s'} TBD`:''}</div></div><div class="modal-actions"><button class="button button-outline" data-action="close-modal">Cancel</button><button class="button button-primary" data-action="apply-ai-ideas" ${selected.length?'':'disabled'}>${replacing?'Replace activity':replacePlan?`Use ${selected.length} selected`: `Add ${selected.length} activit${selected.length===1?'y':'ies'}`}</button></div></div>`;
-  modal(replacing?'Review alternatives':replacePlan?'Review your day-by-day recommendations':'Review AI ideas', `<p class="modal-subtitle">${escape(proposal.summary)} ${guidance} Suggestions and fares are rough estimates, not live-verified. Confirm venues, hours, availability, prices, and fares before booking or visiting.</p><div class="ai-suggestions-heading"><span>Suggestions</span><small>Culture, local food, and experiences</small></div><div class="ai-ideas-list">${ideaList || '<p class="expense-note">No recommendations were suggested. Try again with different preferences.</p>'}</div>${replacing && preview.linkedBookings.length?`<div class="conflict">${icon('alert',17)} <span>${preview.linkedBookings.length} linked booking${preview.linkedBookings.length===1?'':'s'} will still refer to the removed activity. Review and update booking details manually.</span></div>`:''}${preview.issues.map(([a,b])=>`<div class="conflict">${icon('alert',17)} <span><strong>Timing conflict:</strong> ${escape(a.name)} and ${escape(b.name)} need more time between them.</span></div>`).join('')}${reviewFooter}`,{focus:focusIndex===null});
-  renderSuggestionImages(proposal);
+  modal(replacing?'Review alternatives':replacePlan?'Review suggestions':'Review AI ideas', `<p class="modal-subtitle">${escape(proposal.summary)} ${guidance} Estimates only; confirm details before booking.</p><div class="ai-suggestions-heading"><span>Suggestions</span><small>Culture, local food, and experiences</small></div><div class="ai-ideas-list">${ideaList || '<p class="expense-note">No recommendations were suggested. Try again with different preferences.</p>'}</div>${replacing && preview.linkedBookings.length?`<div class="conflict">${icon('alert',17)} <span>${preview.linkedBookings.length} linked booking${preview.linkedBookings.length===1?'':'s'} will still refer to the removed activity. Review and update booking details manually.</span></div>`:''}${preview.issues.map(([a,b])=>`<div class="conflict">${icon('alert',17)} <span><strong>Timing conflict:</strong> ${escape(a.name)} and ${escape(b.name)} need more time between them.</span></div>`).join('')}${reviewFooter}`,{focus:focusIndex===null,variant:'ai-ideas-modal'});
   const list=$('#modal-root .ai-ideas-list'),dialog=$('#modal-root .modal');
   if(list && scrollTop!==null)list.scrollTop=scrollTop;
   if(dialog && modalScrollTop!==null)dialog.scrollTop=modalScrollTop;
