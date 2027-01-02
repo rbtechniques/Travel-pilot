@@ -8,6 +8,7 @@ function sample() {
   trip.activities=buildItinerary(trip);
   trip.packing=[{key:'pack-1',name:'Passport',done:true}];
   trip.expenses=[{key:'expense-1',name:'Lunch',day:1,amount:18.5}];
+  trip.travelerDetails=[{key:'traveler-1',name:'Alex Morgan',relationship:'Partner',dateOfBirth:'1990-04-12',nationality:'Canadian',email:'alex@example.com',phone:'+1 416 555 0100',notes:'Vegetarian'}];
   return trip;
 }
 
@@ -36,6 +37,7 @@ test('backup round trips trip details and rejects unsafe or invalid data',()=>{
   assert.equal(restored.destination,trip.destination);
   assert.deepEqual(restored.packing,trip.packing);
   assert.deepEqual(restored.expenses,trip.expenses);
+  assert.deepEqual(restored.travelerDetails,trip.travelerDetails);
   assert.equal(restored.activities[0].name,trip.activities[0].name);
   assert.throws(()=>parseBackup('{bad'));
   const invalid=JSON.parse(backupText(trip));invalid.trip.activities[0].day=500;

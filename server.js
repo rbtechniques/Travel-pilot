@@ -3,17 +3,13 @@ import { readFile } from 'node:fs/promises';
 import { timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createAccounts } from './accounts.js';
-import { createOps } from './ops.js';
-import { ocrAssets } from './ops-assets.js';
-import { createInventory } from './inventory.js';
 import { assistantInput, planInput, answerWithAI, DEFAULT_MODEL, ProviderError } from './ai.js';
 
 const publicFiles = new Map([
   ['/','text/html; charset=utf-8'],
   ['/index.html','text/html; charset=utf-8'],
   ['/styles.css','text/css; charset=utf-8'],
-  ...Array.from(ocrAssets,([name,[,type]])=>['/ops-ocr-assets/'+name,type]),
-  ...['app.js','planner.js','portability.js','assistant-context.js','proposal.js','weather.js','workspace.js','group-expenses.js','hero-image.js','travel-tools.js','inventory-ui.js','ops-ui.js','ops-local.js'].map(name=>['/'+name,'text/javascript; charset=utf-8']),
+  ...['app.js','planner.js','portability.js','assistant-context.js','proposal.js','weather.js','workspace.js','group-expenses.js','hero-image.js','travel-tools.js'].map(name=>['/'+name,'text/javascript; charset=utf-8']),
 ]);
 const bodyLimit = 160 * 1024;
 
@@ -27,50 +23,18 @@ function authorized(header, secret) {
   return candidate.length === secret.length && timingSafeEqual(candidate,secret);
 }
 
-export function createTravelServer({env=process.env,fetchImpl=fetch,inventoryClock=Date.now,scheduleInventory=true,opsClock=Date.now,scheduleOps=true}={}) {
+export function createTravelServer({env=process.env,fetchImpl=fetch}={}) {
   const apiKey=env.OPENAI_API_KEY?.trim(), accessCode=env.TRAVELPILOT_AI_ACCESS_CODE?.trim();
   const secret=Buffer.from(`Bearer ${accessCode || ''}`);
   const enabled=Boolean(apiKey && /^[!-~]{16,128}$/.test(accessCode || ''));
   const model=env.OPENAI_MODEL?.trim() || DEFAULT_MODEL;
   let inFlight=0, recent=[];
   const accounts=createAccounts({env,fetchImpl});
-  const inventory=createInventory({env,fetchImpl,clock:inventoryClock});
-  const ops=createOps({env,fetchImpl,clock:opsClock});
-  let opsTimer;
-  let timer, schedulerRunning=false, schedulerPending=false, schedulerActive=false;
-  async function wakeScheduler() {
-    if(!schedulerActive)return;
-    schedulerPending=true;
-    if(schedulerRunning)return;
-    schedulerRunning=true;
-    try {
-      while(schedulerPending && schedulerActive) {
-        schedulerPending=false;
-        try {await inventory.tick();}
-        catch {console.error('TravelPilot could not check due inventory watches.');}
-      }
-    } finally {schedulerRunning=false;}
-  }
   const server=createServer({requestTimeout:20000,headersTimeout:10000}, async (req,res) => {
     let pathname, url;
     try { url=new URL(req.url,'http://localhost');pathname=url.pathname; }
     catch { return json(res,400,{error:'invalid_request'}); }
     if (await accounts.handle(req,res,pathname,url)) return;
-    if (pathname === '/api/inventory' || pathname.startsWith('/api/inventory/')) {
-      try {
-        const response=await inventory.handle(req,pathname,accounts.getEmail(req));
-        if(response.status===413)res.setHeader('Connection','close');
-        if(response.status===200 && ['/api/inventory/create','/api/inventory/update','/api/inventory/resume'].includes(pathname))void wakeScheduler();
-        return json(res,response.status,response.body);
-      } catch {return json(res,503,{error:'inventory_unavailable'});}
-    }
-    if (pathname === '/api/ops' || pathname.startsWith('/api/ops/')) {
-      try {
-        const response=await ops.handle(req,pathname,accounts.getEmail(req));
-        if(response.status===413)res.setHeader('Connection','close');
-        return json(res,response.status,response.body);
-      } catch {return json(res,503,{error:'ops_unavailable'});}
-    }
     if (pathname === '/api/assistant') {
       if (req.method !== 'POST') {
         res.setHeader('Allow','POST');
@@ -125,31 +89,12 @@ export function createTravelServer({env=process.env,fetchImpl=fetch,inventoryClo
       res.writeHead(404);res.end('Not found');return;
     }
     try {
-      const asset=pathname.startsWith('/ops-ocr-assets/')?ocrAssets.get(pathname.slice('/ops-ocr-assets/'.length)):null;
-      const file=asset?'node_modules/'+asset[0]:pathname==='/'?'index.html':pathname.slice(1);
+      const file=pathname==='/'?'index.html':pathname.slice(1);
       const body=await readFile(new URL(file,import.meta.url));
       res.writeHead(200,{'Content-Type':contentType,'X-Content-Type-Options':'nosniff'});
       res.end(req.method==='HEAD' ? undefined : body);
     } catch { res.writeHead(404);res.end('Not found'); }
   });
-  if(scheduleInventory) {
-    server.on('listening',()=>{
-      schedulerActive=true;
-      timer=setInterval(wakeScheduler,30000);
-      timer.unref();
-      void wakeScheduler();
-    });
-    server.on('close',()=>{schedulerActive=false;clearInterval(timer);});
-  }
-  if(scheduleOps) {
-    server.on('listening',()=>{
-      const poll=()=>ops.tick().catch(()=>console.error('TravelPilot could not check due disruption monitors.'));
-      opsTimer=setInterval(poll,30000);
-      opsTimer.unref();
-      void poll();
-    });
-    server.on('close',()=>clearInterval(opsTimer));
-  }
   return server;
 }
 

@@ -30,6 +30,16 @@ test('empty workspace shows a trip creation homepage and preserves account profi
   assert.equal(saved.boarding,'Toronto, Canada');
   assert.equal(saved._workspace,undefined);
   assert.match(app.innerHTML,/Kyoto, Japan/);
+  assert.match(app.innerHTML,/id="traveller-details"/);
+  handlers.click({target:{closest:query=>query==='[data-action]'?{dataset:{action:'manage-travelers'}}:null,classList:{contains:()=>false}}});
+  assert.match(modal.innerHTML,/Traveller details/);
+  handlers.click({target:{closest:query=>query==='[data-action]'?{dataset:{action:'add-traveler'}}:null,classList:{contains:()=>false}}});
+  assert.match(modal.innerHTML,/Add traveller/);
+  handlers.submit({target:{id:'traveler-form',values:{key:'',name:'Alex Morgan',relationship:'Partner',dateOfBirth:'1990-04-12',nationality:'Canadian',email:'alex@example.com',phone:'+1 416 555 0100',notes:'Vegetarian'}},preventDefault(){}});
+  const withTraveler=JSON.parse(storage.get('travelpilot-trip'));
+  assert.equal(withTraveler.travelerDetails.length,1);
+  assert.equal(withTraveler.travelerDetails[0].name,'Alex Morgan');
+  assert.equal(withTraveler.travelerDetails[0].nationality,'Canadian');
 });
 
 test('activity edits and packing list changes persist across a rebuild', async () => {
