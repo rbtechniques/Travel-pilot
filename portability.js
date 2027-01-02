@@ -2,6 +2,8 @@ import { GROUP_LIMIT, PAYMENT_LIMIT, MAX_EXPENSE_USD, MAX_GROUP_CENTS, validSpli
 import { validWeatherLocation } from './weather.js';
 import { dateAt, daysBetween, minutes, timeString, findOpenSlots, validTimeZone, tripTimeZone } from './planner.js';
 
+const TRAVELER_LIMIT=20;
+
 // Offer up to three distinct gaps, with a 15-minute buffer to adjacent stops.
 export function availableSlots(activities, day, duration, excludeKey = '') { return findOpenSlots(activities,day,duration,{excludeKey}); }
 
@@ -62,6 +64,16 @@ export function parseBackup(text) {
     return item;
   });
   const packing=arr(source.packing ?? [],1000).map(item=>{if(!item||typeof item!=='object'||typeof item.done!=='boolean')fail();return {key:key(item.key,packKeys),name:str(item.name,200),done:item.done};});
+  const travelerKeys=new Set();
+  const travelerDetails=arr(source.travelerDetails ?? [],TRAVELER_LIMIT).map(item=>{
+    if(!item||typeof item!=='object')fail();
+    const dateOfBirth=str(item.dateOfBirth ?? '',10,true);
+    if(dateOfBirth){
+      const parsed=new Date(`${dateOfBirth}T00:00:00Z`);
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)||!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==dateOfBirth)fail();
+    }
+    return {key:key(item.key,travelerKeys),name:str(item.name,80),relationship:str(item.relationship ?? '',80,true),dateOfBirth,nationality:str(item.nationality ?? '',80,true),email:str(item.email ?? '',254,true),phone:str(item.phone ?? '',40,true),notes:str(item.notes ?? '',500,true)};
+  });
   const memberKeys=new Set(), paymentKeys=new Set();
   const groupMembers=arr(source.groupMembers ?? [],GROUP_LIMIT).map(item=>{
     if(!item||typeof item!=='object')fail();
@@ -105,5 +117,5 @@ export function parseBackup(text) {
     travelCosts={outbound:leg(source.travelCosts.outbound),return:leg(source.travelCosts.return)};
   }
   const transportUnknown=source.transportUnknown===undefined?Number(Boolean(travelCosts?.outbound.costUSD===null))+Number(Boolean(travelCosts?.return.costUSD===null)):number(source.transportUnknown,0,2,true);
-  return {boarding:str(source.boarding ?? '',200,true),destination:str(source.destination,200,true),timeZone,weatherLocation,start,end,budget:number(source.budget,0,100000000),interests:arr(source.interests,30).map(v=>str(v,100)),hotel:str(source.hotel,200,true),hotelArea:str(source.hotelArea,200,true),hotelCost:number(source.hotelCost,0,100000000),stays,transport:str(source.transport,200,true),transportCost:number(source.transportCost,0,100000000),transportUnknown,...(travelCosts?{travelCosts}:{}),travelers:number(source.travelers,1,20,true),activities,excluded:arr(source.excluded ?? [],1000).map(v=>str(v,200)),packing,expenses,bookings,...(source.groupMembers==null?{}:{groupMembers}),...(source.groupPayments==null?{}:{groupPayments})};
+  return {boarding:str(source.boarding ?? '',200,true),destination:str(source.destination,200,true),timeZone,weatherLocation,start,end,budget:number(source.budget,0,100000000),interests:arr(source.interests,30).map(v=>str(v,100)),hotel:str(source.hotel,200,true),hotelArea:str(source.hotelArea,200,true),hotelCost:number(source.hotelCost,0,100000000),stays,transport:str(source.transport,200,true),transportCost:number(source.transportCost,0,100000000),transportUnknown,...(travelCosts?{travelCosts}:{}),travelers:number(source.travelers,1,20,true),travelerDetails,activities,excluded:arr(source.excluded ?? [],1000).map(v=>str(v,200)),packing,expenses,bookings,...(source.groupMembers==null?{}:{groupMembers}),...(source.groupPayments==null?{}:{groupPayments})};
 }

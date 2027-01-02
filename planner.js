@@ -163,6 +163,14 @@ export function dailyTotals(trip, day) {
 export function itineraryText(trip) {
   const count = daysBetween(trip.start, trip.end);
   const lines = [`${trip.destination} | ${trip.start} – ${trip.end}`, `${trip.travelers} traveler(s)`, `Timezone: ${tripTimeZone(trip)}${trip.timeZone ? '' : ' (device)'}`, `Accommodation: ${trip.hotel} (${trip.hotelArea})`, `Transportation: ${trip.transport}`, `Estimated total: $${totals(trip).total} of $${trip.budget} budget`, ''];
+  if ((trip.travelerDetails || []).length) {
+    lines.push('TRAVELLERS');
+    for (const person of trip.travelerDetails) {
+      const details=[person.relationship,person.nationality,person.dateOfBirth?`born ${person.dateOfBirth}`:''].filter(Boolean).join(' · ');
+      lines.push(`  ${person.name}${details?` — ${details}`:''}`);
+    }
+    lines.push('');
+  }
   if ((trip.bookings || []).length) {
     lines.push('BOOKINGS (manually tracked; references and notes omitted)');
     for (const booking of trip.bookings) lines.push(`  Day ${booking.day+1}${booking.time ? ` ${booking.time}` : ''} — ${booking.name} (${booking.status})`);

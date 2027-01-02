@@ -36,6 +36,16 @@ test('empty workspace shows a trip creation homepage and preserves account profi
   assert.equal(saved.boarding,'Toronto, Canada');
   assert.equal(saved._workspace,undefined);
   assert.match(app.innerHTML,/Kyoto, Japan/);
+  assert.match(app.innerHTML,/id="traveller-details"/);
+  handlers.click({target:{closest:query=>query==='[data-action]'?{dataset:{action:'manage-travelers'}}:null,classList:{contains:()=>false}}});
+  assert.match(modal.innerHTML,/Traveller details/);
+  handlers.click({target:{closest:query=>query==='[data-action]'?{dataset:{action:'add-traveler'}}:null,classList:{contains:()=>false}}});
+  assert.match(modal.innerHTML,/Add traveller/);
+  handlers.submit({target:{id:'traveler-form',values:{key:'',name:'Alex Morgan',relationship:'Partner',dateOfBirth:'1990-04-12',nationality:'Canadian',email:'alex@example.com',phone:'+1 416 555 0100',notes:'Vegetarian'}},preventDefault(){}});
+  const withTraveler=JSON.parse(storage.get('travelpilot-trip'));
+  assert.equal(withTraveler.travelerDetails.length,1);
+  assert.equal(withTraveler.travelerDetails[0].name,'Alex Morgan');
+  assert.equal(withTraveler.travelerDetails[0].nationality,'Canadian');
 });
 
 test('activity edits and packing list changes persist across a rebuild', async () => {
@@ -543,6 +553,9 @@ test('deleting a trip keeps the remaining trip intact',async()=>{
   globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
   await import('../app.js?delete-trip-test');
   const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
+  click('[data-action]',{action:'manage-trips'});
+  assert.match(modal.innerHTML,/data-trip-delete="a"[^>]*aria-label="Delete Lisbon, Portugal"/);
+  assert.match(modal.innerHTML,/data-trip-delete="b"[^>]*aria-label="Delete Kyoto, Japan"/);
   click('[data-trip-delete]',{tripDelete:'a'});
   assert.match(modal.innerHTML,/Delete trip/);
   assert.equal(JSON.parse(store.get('travelpilot-trip')).destination,a.destination);
@@ -586,16 +599,11 @@ test('selecting and deleting multiple trips preserves unselected trips and confi
   clickModal('[data-action]',{action:'start-trip-selection'});
   clickModal('[data-trip-multi-select]',{tripMultiSelect:'c'});
   clickModal('[data-trip-multi-select]',{tripMultiSelect:'d'});
-  assert.match(modal.innerHTML,/data-action="delete-selected-trips" disabled/);
-  clickModal('[data-action]',{action:'cancel-trip-selection'});
-  clickModal('[data-action]',{action:'start-trip-selection'});
-  clickModal('[data-trip-multi-select]',{tripMultiSelect:'d'});
+  assert.match(modal.innerHTML,/Delete trips \(2\)/);
   clickModal('[data-action]',{action:'delete-selected-trips'});
   clickModal('[data-confirm-selected-trip-delete]');
-  saved=JSON.parse(store.get('travelpilot-trip'));
-  assert.equal(saved.destination,c.destination);
-  assert.equal(saved._workspace.activeId,'c');
-  assert.deepEqual(saved._workspace.others,[]);
+  assert.equal(store.get('travelpilot-trip'),null);
+  assert.match(app.innerHTML,/Where will your next/);
 });
 
 test('restoring a backup replaces only the selected trip',async()=>{

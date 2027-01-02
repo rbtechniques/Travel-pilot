@@ -43,6 +43,37 @@ body:before{content:'';position:fixed;inset:0;background:linear-gradient(115deg,
 .workspace{width:100%;text-align:left;color:inherit;cursor:pointer}.workspace strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:125px}.trip-list{display:grid;gap:7px;max-height:48vh;overflow:auto}.trip-list-item{display:flex;align-items:center;gap:8px;background:#ffffff08;border:1px solid #ffffff18;border-radius:9px;padding:12px}.trip-list-item>div{min-width:0;flex:1}.trip-list-item strong,.trip-list-item small{display:block;overflow-wrap:anywhere}.trip-list-item strong{font-size:12px}.trip-list-item small{color:#b4b4b4;font-size:10px;margin-top:5px}.trip-list-item .button{height:32px}.trip-current{font-size:10px;color:#e1e1e1}.trip-delete{border:0;background:none;color:#b4b4b4;display:grid;place-items:center}.storage-error{padding:40px;color:#f7f7f7}.storage-error p{color:#c2c2c2}@media(max-width:900px){.workspace strong{display:none}}@media(max-width:600px){.heading-actions{flex-wrap:wrap;justify-content:flex-end;max-width:130px}}
 
 .expense-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}.expense-actions .button{flex:1}.group-rows{max-height:250px;overflow:auto;margin:5px 0 10px}.group-rows .expense-item{flex-wrap:wrap}.group-rows .expense-item button{padding:5px;color:#e1e1e1}.group-rows .expense-item button:disabled{color:#9a9a9a;opacity:.5;cursor:not-allowed}.group-rows .expense-item b{font-weight:600}.group-rows .expense-item small{white-space:normal}
+.traveler-details-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #ffffff18;border-radius:9px}
+.traveler-details-summary div{min-width:0}.traveler-details-summary strong,.traveler-details-summary small{display:block}.traveler-details-summary small{margin-top:3px;color:#b4c3b9}
+
+.traveler-card{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(22px);box-shadow:0 12px 32px rgba(0,0,0,.12);border-radius:14px;padding:21px;color:#ececec}
+.traveler-card-toolbar{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:0 0 16px}
+.traveler-card-toolbar strong{display:block;font-size:13px;color:#f4f4f4}
+.traveler-card-toolbar p{margin:5px 0 0;color:#b4c3b9;font-size:12px;line-height:1.5}
+.traveler-card-toolbar .button{flex:none}
+.traveler-list{display:grid;gap:4px;margin-top:4px}
+.traveler-row{display:grid;grid-template-columns:minmax(160px,.7fr) minmax(220px,1.3fr) auto;align-items:center;gap:18px;padding:12px 0;border:0}
+.traveler-name strong,.traveler-name span{display:block}
+.traveler-name strong{font-size:13px;color:#f4f4f4}
+.traveler-name span{margin-top:4px;font-size:11px;color:#b4c3b9}
+.traveler-meta{display:flex;flex-wrap:wrap;gap:5px 14px;color:#b4c3b9;font-size:11px;line-height:1.5}
+.traveler-meta span{overflow-wrap:anywhere}
+.traveler-row .text-button{justify-self:end;min-height:36px;padding:6px 8px;color:#e7e7e7}
+.traveler-empty{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;padding:14px 0 4px;color:#b4c3b9}
+.traveler-empty>svg{color:#d5dfd7}
+.traveler-empty strong{display:block;font-size:13px;color:#f4f4f4}
+.traveler-empty p{margin:4px 0 0;font-size:12px;line-height:1.5}
+@media(max-width:900px){.traveler-row{grid-template-columns:minmax(140px,.8fr) minmax(180px,1.2fr) auto}}
+@media(max-width:600px){
+  .traveler-card{padding:16px}
+  .traveler-card-toolbar{align-items:flex-start;flex-wrap:wrap;padding-bottom:14px}
+  .traveler-card-toolbar .button{width:100%}
+  .traveler-row{grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px 0}
+  .traveler-meta{grid-column:1/-1;grid-row:2}
+  .traveler-row .text-button{grid-column:2;grid-row:1}
+  .traveler-empty{grid-template-columns:auto minmax(0,1fr);padding:14px 0 4px}
+  .traveler-empty .button{grid-column:1/-1;width:100%}
+}
 .profile{width:100%;border:0;border-top:1px solid #ffffff14;background:transparent;text-align:left;color:inherit;cursor:pointer}.profile-copy{flex:1;min-width:0}.profile-copy strong,.profile-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top-avatar{border:0;cursor:pointer}.profile:hover,.top-avatar:hover{filter:brightness(1.2)}.profile-key-ready{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:20px 0;color:#ededed;font-size:12px}.timezone-help{display:block;font-size:10px;color:#b4b4b4;line-height:1.5;margin-top:6px}
 @media(max-width:900px){.profile>.profile-copy{display:none}}
 .stay-manage{display:inline-block;margin:8px 0 0;text-align:left;color:#e7e7e7}
@@ -409,7 +440,7 @@ body:before{display:none}
 .budget-main strong,.budget-rows strong,.detail-row strong,.expense-summary strong,.booking-line strong,.record-subtotal strong{color:#24362c}
 .budget-main span,.budget-rows>div,.detail-row p,.detail-row small,.budget-status,.budget-unknown,.record-filter,.record-subtotal{color:#526457}
 .budget-rows,.expense-item,.booking-item,.packing-item,.weather-row,.weather-location{border-color:#cbd3c7}
-.expense-item,.packing-item,.weather-row{color:#24362c}.expense-item small,.weather-location small,.weather-row small{color:#526457}
+.expense-item,.packing-item,.weather-row,.traveler-row{color:#24362c}.expense-item small,.weather-location small,.weather-row small,.traveler-row small{color:#526457}
 .booking-status{background:#e3e9dd;color:#294635}
 .progress,.packing-progress,.packing-progress::-webkit-progress-bar{background:#d8e0d3}
 .progress span,.packing-progress::-webkit-progress-value{background:#537b59}.packing-progress::-moz-progress-bar{background:#537b59}
@@ -772,6 +803,11 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
 .landing-location-results button{border:0;background:transparent;color:#ededed;text-align:left;border-radius:7px;padding:10px 11px;font-size:13px}
 .landing-location-results button:hover,.landing-location-results button:focus-visible{background:#ffffff10}
 .route-fields label{position:relative}
+.place-suggestion-field{position:relative}
+.place-suggestion-results{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 6px);display:grid;max-height:230px;overflow-y:auto;border:1px solid #cbd4c9;border-radius:8px;padding:5px;background:#fff;color:#1c2a22;box-shadow:0 12px 28px rgba(27,50,38,.18)}
+.place-suggestion-results[hidden]{display:none}
+.place-suggestion-results button{width:100%;border:0;border-radius:6px;background:transparent;color:#1c2a22;text-align:left;padding:9px 10px;font-size:13px}
+.place-suggestion-results button:hover,.place-suggestion-results button:focus-visible{background:#edf2ea}
 @media(max-width:600px){
   .landing-location-results{position:relative;left:auto;top:auto;width:100%;margin-top:-2px}
 }
@@ -834,3 +870,15 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
 *::-webkit-scrollbar-thumb:hover{background-color:#a1c4aa}
 *::-webkit-scrollbar-button{display:none}
 *::-webkit-scrollbar-corner{background:transparent}
+.trip-delete-toast{position:fixed;z-index:100;top:18px;right:18px;width:min(360px,calc(100vw - 36px));overflow:hidden;border:1px solid #dbe7ce38;border-radius:12px;background:#263e34;color:#fff9ed;box-shadow:0 18px 45px #07130fb3}
+.trip-delete-toast-row{display:flex;align-items:center;gap:10px;padding:13px 13px 11px}
+.trip-delete-toast-row>span{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#e9b96e;color:#20362c;flex:none}
+.trip-delete-toast-row>div{min-width:0;flex:1}
+.trip-delete-toast-row strong,.trip-delete-toast-row small{display:block}
+.trip-delete-toast-row strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trip-delete-toast-row small{font-size:11px;color:#bed0b8;margin-top:3px}
+.trip-delete-toast-row button{width:32px;height:32px;border:0;border-radius:50%;display:grid;place-items:center;background:transparent;color:#dce7d6}
+.trip-delete-toast-row button:hover{background:#ffffff12}
+.trip-delete-toast-progress{height:3px;background:#ffffff16}
+.trip-delete-toast-progress span{display:block;width:100%;height:100%;background:#e9b96e;transform-origin:left;animation:trip-toast-countdown 5s linear forwards}
+@keyframes trip-toast-countdown{from{transform:scaleX(1)}to{transform:scaleX(0)}}
