@@ -1,13 +1,22 @@
 // Wikipedia resolves exact destination titles and redirects without guessing a different place.
-export function createHeroImageController({getHero, fetchImpl=fetch}) {
+export function createHeroImageController({getHero, setBackground=()=>{}, fetchImpl=fetch}) {
   let current='', request=null;
   const cache=new Map();
 
   function apply(image) {
-    const hero=getHero(), photo=hero?.querySelector('.hero-image'), credit=hero?.querySelector('.hero-credit'), source=image?.name?hero?.querySelector('.hero-source'):null;
-    if(!photo || !credit || !image)return;
-    photo.onload=()=>{photo.hidden=false;credit.hidden=false;if(source)source.hidden=!image.name;};
-    photo.onerror=()=>{photo.hidden=true;credit.hidden=true;if(source)source.hidden=true;};
+    const hero=getHero(), photo=hero?.querySelector('.hero-image'), credit=hero?.querySelector('.hero-credit');
+    if(!image) {
+      if(photo)photo.hidden=true;
+      if(credit)credit.hidden=true;
+      const source=hero?.querySelector('.hero-source');if(source)source.hidden=true;
+      setBackground(null);
+      return;
+    }
+    if(!photo || !credit)return;
+    const source=image.name?hero?.querySelector('.hero-source'):null;
+    const identity=current;
+    photo.onload=()=>{if(current!==identity || getHero()!==hero)return;photo.hidden=false;credit.hidden=false;if(source)source.hidden=!image.name;setBackground(image.url);};
+    photo.onerror=()=>{if(current!==identity || getHero()!==hero)return;photo.hidden=true;credit.hidden=true;if(source)source.hidden=true;setBackground(null);};
     credit.href=image.credit;credit.textContent=image.name?`Photo by ${image.name}`:image.title?`Photo credits · ${image.title}`:'Photo credits';
     photo.src=image.url;
   }
@@ -15,8 +24,8 @@ export function createHeroImageController({getHero, fetchImpl=fetch}) {
   function update(destination, source='wikipedia') {
     const name=String(destination || '').trim(), identity=`${source}:${name}`;
     if(!getHero())return;
-    if(identity!==current){request?.abort();request=null;current=identity;}
-    if(!name)return;
+    if(identity!==current){request?.abort();request=null;current=identity;setBackground(null,{preserve:true});}
+    if(!name){setBackground(null);return;}
     if(cache.has(identity)){apply(cache.get(identity));return;}
     if(request)return;
     const controller=new AbortController();request=controller;
@@ -51,6 +60,6 @@ export function createHeroImageController({getHero, fetchImpl=fetch}) {
       request=null;if(image || source==='wikipedia')cache.set(identity,image);else {const status=getHero()?.querySelector('.hero-status');if(status)status.textContent=failed?'Could not load a photo. Check your provider key by signing in again.':'No destination photo found.';}apply(image);
     })();
   }
-  update.reset=()=>{request?.abort();request=null;current='';cache.clear();};
+  update.reset=()=>{request?.abort();request=null;current='';cache.clear();setBackground(null,{preserve:true});};
   return update;
 }

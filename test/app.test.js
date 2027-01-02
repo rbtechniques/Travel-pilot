@@ -1,7 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultTrip, buildItinerary, previewDelay, conflicts } from '../planner.js';
-import { backupText } from '../portability.js';
+import { backupText, parseBackup } from '../portability.js';
+
+test('empty workspace shows a trip creation homepage and preserves account profile access', async () => {
+  const storage=new Map(),handlers={},app={innerHTML:''},modal={innerHTML:''};
+  globalThis.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)};
+  globalThis.document={
+    querySelector(selector){return ({'#app':app,'#modal-root':modal,'.form-error':{textContent:''}})[selector]||null;},
+    addEventListener(type,handler){handlers[type]=handler;}
+  };
+  globalThis.FormData=class{
+    constructor(form){this.values=form.values;}
+    get(key){return this.values[key]??null;}
+    getAll(key){return this.values[key]?[...this.values[key]]:[];}
+  };
+  await import('../app.js?empty-homepage-test');
+  assert.match(app.innerHTML,/Where will your next/);
+  assert.match(app.innerHTML,/Boarding city/);
+  assert.match(app.innerHTML,/Traveller profile/);
+  assert.match(app.innerHTML,/Log in \/ Sign up/);
+  assert.doesNotMatch(app.innerHTML,/Nothing planned just yet/);
+  handlers.submit({
+    target:{id:'homepage-trip-form',values:{boarding:'Toronto, Canada',destination:'Kyoto, Japan',start:'2027-06-01',end:'2027-06-04',budget:'1800',travelers:'2',timeZone:''}},
+    preventDefault(){}
+  });
+  const saved=JSON.parse(storage.get('travelpilot-trip'));
+  assert.equal(saved.destination,'Kyoto, Japan');
+  assert.equal(saved.boarding,'Toronto, Canada');
+  assert.equal(saved._workspace,undefined);
+  assert.match(app.innerHTML,/Kyoto, Japan/);
+});
 
 test('activity edits and packing list changes persist across a rebuild', async () => {
   const initial=structuredClone(defaultTrip);
@@ -157,7 +186,7 @@ test('AI chat is opt-in, labels responses, and falls back when the access code i
 });
 
 test('AI itinerary ideas require review and reject a stale trip snapshot',async t=>{
-  const app={innerHTML:''}, modal={innerHTML:''}, card={innerHTML:'',querySelector:()=>null};
+  const list={scrollTop:0},dialog={scrollTop:0},choice={focus(){this.focused=true;}},app={innerHTML:''},modal={_html:'',get innerHTML(){return this._html;},set innerHTML(value){this._html=value;list.scrollTop=0;dialog.scrollTop=0;}},card={innerHTML:'',querySelector:()=>null};
   const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);initial.bookings=[{key:'booked',name:'Train',kind:'transport',status:'confirmed',day:0,time:'',reference:'PRIVATE',notes:'',activityKey:''}];
   const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]), handlers={};
   const originalFetch=globalThis.fetch;
@@ -165,7 +194,7 @@ test('AI itinerary ideas require review and reject a stale trip snapshot',async 
   globalThis.localStorage={getItem:key=>store.get(key) ?? null,setItem:(key,value)=>store.set(key,value)};
   globalThis.document={querySelector:selector=>{
     if(selector==='#plan-progress')return modal.innerHTML.includes('id="plan-progress"')?{}:null;
-    return ({'#app':app,'#modal-root':modal,'.assistant-card':card}[selector] || null);
+    return ({'#app':app,'#modal-root':modal,'.assistant-card':card,'#modal-root .ai-ideas-list':list,'#modal-root .modal':dialog,'[data-ai-choice="0"]':choice}[selector] || null);
   },addEventListener:(type,handler)=>{handlers[type]=handler;}};
   const idea={date:'2027-05-12',time:'10:00',durationMinutes:60,estimatedCostUSD:50,name:'<Gallery>',area:'Baixa',description:'Art',backup:'Cafe'};
   globalThis.fetch=async()=>Response.json({proposal:{summary:'Ideas',activities:[idea,{...idea,name:'Walk',time:'12:30',estimatedCostUSD:null}]}});
@@ -177,7 +206,9 @@ test('AI itinerary ideas require review and reject a stale trip snapshot',async 
   assert.deepEqual(JSON.parse(store.get('travelpilot-trip')),initial);
   assert.match(modal.innerHTML,/&lt;Gallery&gt;/);
   assert.match(modal.innerHTML,/Timing conflict/);
-  await handlers.change({target:{matches:selector=>selector==='[data-ai-choice]',dataset:{aiChoice:'0'},checked:false}});
+  list.scrollTop=120;dialog.scrollTop=40;
+  await handlers.change({target:{matches:selector=>selector==='[data-ai-choice]',dataset:{aiChoice:'0'},checked:false,closest:selector=>selector==='.modal'?dialog:list}});
+  assert.equal(list.scrollTop,120);assert.equal(dialog.scrollTop,40);assert.equal(choice.focused,true);
   click('[data-action]',{action:'apply-ai-ideas'});
   let saved=JSON.parse(store.get('travelpilot-trip'));
   assert.equal(saved.activities.filter(a=>a.name==='Walk').length,1);
@@ -449,7 +480,8 @@ test('shared expenses, participant edits, and reimbursements persist without dou
 });
 
 test('profile defaults persist independently and the OpenAI key stays in page memory',async t=>{
-  const storage=new Map(),handlers={},app={innerHTML:''},modal={innerHTML:''},card={innerHTML:'',querySelector:()=>null},profileError={textContent:''},keyError={textContent:''};
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);
+  const storage=new Map([['travelpilot-trip',JSON.stringify(initial)]]),handlers={},app={innerHTML:''},modal={innerHTML:''},card={innerHTML:'',querySelector:()=>null},profileError={textContent:''},keyError={textContent:''};
   const oldFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=oldFetch;});
   globalThis.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)};
   globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'.assistant-card':card,'.profile-error':profileError,'.key-error':keyError}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
@@ -539,26 +571,45 @@ test('nightly stays can be edited, restored to default, and protected when trip 
 
 test('sidebar navigation tracks sections and mobile menu can be opened and closed',async t=>{
   const previousWindow=globalThis.window;t.after(()=>{if(previousWindow===undefined)delete globalThis.window;else globalThis.window=previousWindow;});
-  const store=new Map(),handlers={},events={},app={innerHTML:''},modal={innerHTML:''};
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),handlers={},events={},clickHandlers=[],app={innerHTML:''},modal={innerHTML:''};
   const classes=()=>({values:new Set(),toggle(name,value){if(value)this.values.add(name);else this.values.delete(name);}});
-  const sidebar={classList:classes()},toggle={attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;}},close={focus(){this.focused=true;}},backdrop={hidden:true},main={inert:false};
+  const collapseToggle={attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;}};
+  const sidebar={classList:classes(),querySelector:selector=>selector==='.sidebar-collapse-toggle'?collapseToggle:null},toggle={attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;}},close={focus(){this.focused=true;}},backdrop={hidden:true},main={inert:false};
   const ids=['overview','itinerary','travel-plans','money-spending','get-ready','travel-toolkit'];
   const links=ids.map(id=>({dataset:{nav:id},classList:classes(),attributes:{},setAttribute(name,value){this.attributes[name]=value;},removeAttribute(name){delete this.attributes[name];}}));
-  const rects={itinerary:-350,'travel-plans':60,'money-spending':500,'get-ready':900,'travel-toolkit':1300};
+  const rects={itinerary:-350,'travel-plans':500,'money-spending':500,'get-ready':900,'travel-toolkit':1300};
   globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
-  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'#primary-sidebar':sidebar,'#sidebar-toggle':toggle,'#sidebar-close':close,'#sidebar-backdrop':backdrop,'#overview':main}[selector] || (Object.hasOwn(rects,selector.slice(1))?{getBoundingClientRect:()=>({top:rects[selector.slice(1)]})}:null)),querySelectorAll:()=>links,addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'#primary-sidebar':sidebar,'#sidebar-toggle':toggle,'#sidebar-close':close,'#sidebar-backdrop':backdrop,'#overview':main}[selector] || (Object.hasOwn(rects,selector.slice(1))?{getBoundingClientRect:()=>({top:rects[selector.slice(1)]})}:null)),querySelectorAll:()=>links,addEventListener:(type,handler)=>{handlers[type]=handler;if(type==='click')clickHandlers.push(handler);}};
   globalThis.window={location:{hash:''},innerWidth:400,scrollY:500,addEventListener:(type,handler)=>{events[type]=handler;},requestAnimationFrame:callback=>callback()};
   globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
   await import('../app.js?sidebar-navigation');
   assert.match(app.innerHTML,/data-nav="overview"[^>]*aria-current="location"/);
   assert.doesNotMatch(app.innerHTML,/data-nav="(?:bookings|packing|weather-panel)"/);
-  const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
+  const click=(selector,dataset)=>{const event={target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}};clickHandlers[1](event);handlers.click(event);};
+  window.innerWidth=1200;
+  const collapseClick={target:{closest:selector=>selector==='[data-action="toggle-sidebar-collapse"]'?{}:null},preventDefault(){}};
+  clickHandlers[0](collapseClick);
+  assert.ok(sidebar.classList.values.has('is-collapsed'));
+  assert.equal(collapseToggle.attributes['aria-label'],'Expand navigation');
+  assert.equal(collapseToggle.attributes['aria-expanded'],'false');
+  assert.equal(collapseToggle.focused,true);
+  clickHandlers[0](collapseClick);
+  assert.equal(sidebar.classList.values.has('is-collapsed'),false);
+  assert.equal(collapseToggle.attributes['aria-label'],'Collapse navigation');
+  assert.equal(collapseToggle.attributes['aria-expanded'],'true');
+  window.innerWidth=400;
   click('[data-action]',{action:'toggle-sidebar'});
   assert.equal(toggle.attributes['aria-expanded'],'true');assert.equal(backdrop.hidden,false);assert.equal(main.inert,true);assert.equal(close.focused,true);
+  window.scrollY=0;events.scroll();window.scrollY=500;
   click('[data-nav]',{nav:'travel-plans'});
-  assert.equal(toggle.attributes['aria-expanded'],'false');assert.equal(main.inert,false);assert.equal(toggle.focused,true);assert.equal(links[2].attributes['aria-current'],'location');
+  assert.equal(toggle.attributes['aria-expanded'],'false');assert.equal(main.inert,false);assert.equal(toggle.focused,true);
+  assert.equal(links[0].attributes['aria-current'],'location');assert.equal(links[2].attributes['aria-current'],undefined);
+  events.hashchange();
+  assert.equal(links[0].attributes['aria-current'],'location');
+  rects['travel-plans']=100;
   events.scroll();
-  assert.equal(links[2].attributes['aria-current'],'location');
+  assert.equal(links[2].attributes['aria-current'],'location');assert.equal(links[0].attributes['aria-current'],undefined);
   handlers.submit({target:{id:'packing-form',values:{item:'Passport'}},preventDefault(){}});
   assert.match(app.innerHTML,/data-nav="travel-plans"[^>]*aria-current="location"/);
   click('[data-action]',{action:'toggle-sidebar'});handlers.keydown({key:'Escape'});
@@ -588,7 +639,8 @@ test('account forms submit credentials and show the signed in state without savi
 
 test('login and signup make AI provider keys available in profile without persisting them',async t=>{
   const previousFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=previousFetch;});
-  const store=new Map(),handlers={},app={innerHTML:''},modal={innerHTML:''},card={innerHTML:'',querySelector:()=>null},requests=[];
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),handlers={},app={innerHTML:''},modal={innerHTML:''},card={innerHTML:'',querySelector:()=>null},requests=[];
   globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
   globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'.assistant-card':card}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
   globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
@@ -635,16 +687,389 @@ test('travel tools show calculator results and surface new weather warnings',asy
   let forecasts=0;
   globalThis.fetch=async url=>{
     if(String(url).includes('geocoding-api'))return Response.json({results:[{name:'Lisbon',admin1:'Lisbon',country:'Portugal',latitude:38.7,longitude:-9.1,timezone:'Europe/Lisbon'}]});
-    if(String(url).includes('api.open-meteo.com'))return Response.json({timezone:'Europe/Lisbon',daily:{time:[initial.start],weather_code:[forecasts++?95:0],temperature_2m_max:[20],temperature_2m_min:[12],precipitation_probability_max:[0],precipitation_sum:[0],wind_speed_10m_max:[0]}});
+    if(String(url).includes('api.open-meteo.com'))return Response.json({timezone:'Europe/Lisbon',daily:{time:[initial.start],weather_code:[forecasts++?95:0],temperature_2m_max:[20],temperature_2m_min:[12],precipitation_probability_max:[0],precipitation_sum:[0],wind_speed_10m_max:[null]}});
     throw new Error('Unexpected URL');
   };
   await import('../app.js?travel-tools-test');
   const submit=(id,values)=>handlers.submit({target:{id,values},preventDefault(){}});
   const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
-  submit('currency-form',{amount:'100',rate:'0.92'});assert.match(currency.textContent,/92/);
-  submit('split-form',{amount:'120',tip:'15',people:'3'});assert.match(split.textContent,/138\.00.*46\.00/);
+  submit('currency-form',{amount:'100',rate:'0.92'});assert.match(currency.textContent,/92 target units/);
+  submit('split-form',{amount:'120',tip:'15',people:'3'});assert.match(split.textContent,/138\.00.*46\.00.*Tip: 18\.00/);
   await submit('weather-form',{place:'Lisbon'});click('[data-weather-select]',{weatherSelect:'0'});await new Promise(resolve=>setImmediate(resolve));
-  assert.match(center.innerHTML,/1 of 5 trip days/);
+  assert.match(center.innerHTML,/1 of 5 trip days/);assert.match(center.innerHTML,/forecast for Lisbon, Lisbon, Portugal/);assert.match(center.innerHTML,/Check the forecast for uncovered days when available/);assert.match(center.innerHTML,/weather alerts may be incomplete/);
   click('[data-action]',{action:'refresh-weather'});await new Promise(resolve=>setImmediate(resolve));
-  assert.match(center.innerHTML,/New since your last refresh/);assert.match(center.innerHTML,/Thunderstorms forecast/);
+  assert.match(center.innerHTML,/New since your last refresh/);assert.match(center.innerHTML,/Thunderstorms forecast/);assert.match(center.innerHTML,/data-alert-day="0"/);assert.match(center.innerHTML,/Europe\/Lisbon/);assert.match(center.innerHTML,/View forecast/);
+});
+
+test('day selection keeps keyboard focus and dialogs contain and restore focus', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage};
+  t.after(()=>{globalThis.document=original.document;globalThis.localStorage=original.localStorage;});
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]);
+  const handlers={},app={innerHTML:''},root={innerHTML:''};
+  const focusable=()=>({isConnected:true,focus(){document.activeElement=this;},getClientRects(){return [1];}});
+  const opener=focusable(),first=focusable(),last=focusable(),day=focusable();
+  const dialog={querySelectorAll:()=>[first,last]};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={activeElement:opener,querySelector:selector=>({
+    '#app':app,'#modal-root':root,'#modal-root .modal':root.innerHTML?dialog:null,
+    '#modal-root input:not([type=hidden]), #modal-root select, #modal-root textarea, #modal-root button':first,
+    '[data-day="1"]':day
+  })[selector] || null,addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  await import('../app.js?keyboard-usability');
+  const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
+  click('[data-day]',{day:'1'});
+  assert.equal(document.activeElement,day);
+  assert.match(app.innerHTML,/aria-pressed="true" class="day-tab selected" data-day="1"/);
+  document.activeElement=opener;
+  click('[data-action]',{action:'edit-trip'});
+  assert.equal(document.activeElement,first);
+  let prevented=false;
+  handlers.keydown({key:'Tab',shiftKey:true,preventDefault(){prevented=true;}});
+  assert.equal(prevented,true);assert.equal(document.activeElement,last);
+  prevented=false;
+  handlers.keydown({key:'Tab',shiftKey:false,preventDefault(){prevented=true;}});
+  assert.equal(prevented,true);assert.equal(document.activeElement,first);
+  handlers.keydown({key:'Escape'});
+  assert.equal(root.innerHTML,'');assert.equal(document.activeElement,opener);
+});
+
+test('dashboard drafts survive updates but are cleared when starting another trip', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData};
+  t.after(()=>{Object.assign(globalThis,original);});
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);
+  const handlers={},store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),modal={innerHTML:''};
+  let nodes={};
+  const fields=['#packing-form input[name=item]','#weather-form input[name=place]','#chat-form input[name=question]',
+    '#currency-form input[name=amount]','#currency-form input[name=rate]',
+    '#split-form input[name=amount]','#split-form input[name=tip]','#split-form input[name=people]'];
+  const makeInput=()=>({value:'',selectionStart:null,selectionEnd:null,focus(){document.activeElement=this;}});
+  const app={_html:'',get innerHTML(){return this._html;},set innerHTML(value){
+    this._html=value;nodes=Object.fromEntries(fields.map(selector=>[selector,makeInput()]));
+    nodes['#currency-result']={textContent:''};nodes['#split-result']={textContent:''};
+  }};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={activeElement:null,querySelector:selector=>({'#app':app,'#modal-root':modal}[selector] || nodes[selector] || null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
+  await import('../app.js?dashboard-drafts');
+  nodes[fields[0]].value='Passport';nodes[fields[1]].value='Kyoto';nodes[fields[2]].value='Where can we eat?';
+  nodes[fields[3]].value='100';nodes[fields[4]].value='0.92';nodes['#currency-result'].textContent='Converted amount: 92';
+  const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
+  click('[data-day]',{day:'1'});
+  assert.equal(nodes[fields[0]].value,'Passport');assert.equal(nodes[fields[1]].value,'Kyoto');assert.equal(nodes[fields[2]].value,'Where can we eat?');
+  assert.equal(nodes[fields[3]].value,'100');assert.equal(nodes['#currency-result'].textContent,'Converted amount: 92');
+  handlers.submit({target:{id:'packing-form',values:{item:'Passport'}},preventDefault(){}});
+  assert.equal(nodes[fields[0]].value,'');assert.equal(document.activeElement,nodes[fields[0]]);
+  assert.match(app.innerHTML,/Packing progress/);
+  nodes[fields[0]].value='Sunglasses';
+  handlers.submit({target:{id:'new-trip-form',values:{destination:'Tokyo',start:'2027-05-12',end:'2027-05-14',budget:'1000',travelers:'1',timeZone:'',interests:[]}},preventDefault(){}});
+  assert.equal(nodes[fields[0]].value,'');assert.equal(nodes[fields[1]].value,'');assert.equal(nodes[fields[2]].value,'');assert.equal(nodes['#currency-result'].textContent,'');
+});
+
+test('assistant keeps an unfinished question when using a suggested prompt', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData};
+  t.after(()=>{Object.assign(globalThis,original);});
+  const handlers={},app={innerHTML:''},root={innerHTML:''};
+  const makeInput=()=>({value:'',focus(){}});
+  const card={input:makeInput(),_html:'',get innerHTML(){return this._html;},set innerHTML(value){this._html=value;this.input=makeInput();},querySelector(selector){return selector==='#chat-form input'?this.input:null;}};
+  globalThis.localStorage={getItem:()=>null,setItem:()=>{}};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':root,'.assistant-card':card}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}};
+  await import('../app.js?assistant-draft');
+  card.input.value='My unfinished question';
+  handlers.click({target:{closest:selector=>selector==='[data-question]'?{dataset:{question:'What is planned for this day?'}}:null,classList:{contains:()=>false}}});
+  assert.equal(card.input.value,'My unfinished question');
+  handlers.submit({target:{id:'chat-form',values:{question:'My unfinished question'}},preventDefault(){}});
+  assert.equal(card.input.value,'');
+});
+
+test('itinerary navigation keeps the selected day visible and budget identifies unknown costs', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage};
+  t.after(()=>Object.assign(globalThis,original));
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);initial.activities[0].cost=null;initial.expenses=[{key:'meal',name:'Meal',amount:18.5,day:0}];
+  const handlers={},app={innerHTML:''},root={innerHTML:''},tabs={scrollLeft:0,getBoundingClientRect:()=>({left:0,right:100})};
+  const tab={getBoundingClientRect:()=>({left:130,right:180}),focus(){this.focused=true;}};
+  const next={disabled:false,focus(){this.focused=true;}};
+  globalThis.localStorage={getItem:key=>key==='travelpilot-trip'?JSON.stringify(initial):null,setItem:()=>{}};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':root,'.day-tabs':tabs,'[data-day="1"]':tab,'[data-day-step="1"]':next}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  await import('../app.js?day-navigation-budget');
+  assert.match(app.innerHTML,/1 activity has an unknown cost, excluded from this estimate/);
+  assert.match(app.innerHTML,/\$18\.50/);
+  assert.match(app.innerHTML,/data-day-step="-1" disabled/);
+  const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
+  click('[data-day-step]',{dayStep:'1'});
+  assert.match(app.innerHTML,/Day 2 of 5/);assert.match(app.innerHTML,/aria-pressed="true" class="day-tab selected" data-day="1"/);
+  assert.equal(tabs.scrollLeft,80);assert.equal(next.focused,true);
+  click('[data-day-step]',{dayStep:'-1'});
+  assert.match(app.innerHTML,/Day 1 of 5/);
+});
+
+test('editing a delay clears the preview before changes can be applied', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData};
+  t.after(()=>Object.assign(globalThis,original));
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);
+  const handlers={},app={innerHTML:''},root={innerHTML:''},store=new Map([['travelpilot-trip',JSON.stringify(initial)]]);
+  const preview={innerHTML:'<button>Apply changes</button>',set textContent(value){this.message=value;this.innerHTML='';}};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':root,'#delay-preview':preview}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}};
+  await import('../app.js?delay-preview-update');
+  const key=initial.activities[0].key;
+  handlers.submit({target:{id:'delay-form',values:{key,delay:'10'}},preventDefault(){}});
+  assert.match(root.innerHTML,/id="delay-preview"/);assert.match(root.innerHTML,/Apply changes/);
+  handlers.input({target:{matches:selector=>selector==='#delay-form [name=delay]'}});
+  assert.equal(preview.innerHTML,'');assert.match(preview.message,/Preview changes again/);
+  assert.equal(store.get('travelpilot-trip'),JSON.stringify(initial));
+});
+
+test('an empty zero budget does not display as fully spent', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage};
+  t.after(()=>Object.assign(globalThis,original));
+  const initial={...structuredClone(defaultTrip),activities:[],stays:[],expenses:[],packing:[],bookings:[],budget:0,hotelCost:0,transportCost:0};
+  const app={innerHTML:''};
+  globalThis.localStorage={getItem:key=>key==='travelpilot-trip'?JSON.stringify(initial):null,setItem:()=>{}};
+  globalThis.document={querySelector:selector=>selector==='#app'?app:selector==='#modal-root'?{innerHTML:''}:null,addEventListener:()=>{}};
+  await import('../app.js?empty-budget');
+  assert.match(app.innerHTML,/<div class="progress"><span style="width:0%">/);
+});
+
+test('removed bookings and split expenses can be undone until another trip change', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData};
+  t.after(()=>Object.assign(globalThis,original));
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);initial.packing=[];
+  initial.groupMembers=[{key:'a',name:'Alex'},{key:'b',name:'Blair'}];
+  initial.expenses=[{key:'meal',name:'<Dinner>',amount:24,day:0,split:{payer:'a',participants:['a','b']}}];
+  initial.bookings=[{key:'booking',name:'Train',kind:'transport',status:'confirmed',day:0,time:'10:00',reference:'ABC',notes:'Seats',activityKey:''}];
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),handlers={},app={innerHTML:''},modal={innerHTML:''};
+  let removedNotices=0;const undoButton={focus(){},closest:()=>({remove(){removedNotices++;}})};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'#undo-removal':undoButton}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
+  await import('../app.js?undo-record-removal');
+  const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
+  const saved=()=>JSON.parse(store.get('travelpilot-trip'));
+  click('[data-expense-remove]',{expenseRemove:'meal'});
+  assert.equal(saved().expenses.length,0);assert.match(app.innerHTML,/&lt;Dinner&gt; removed/);
+  click('[data-action]',{action:'undo-removal'});assert.deepEqual(saved().expenses,initial.expenses);
+  click('[data-booking-remove]',{bookingRemove:'booking'});
+  assert.equal(saved().bookings.length,0);assert.match(app.innerHTML,/Train removed/);
+  click('[data-action]',{action:'undo-removal'});assert.deepEqual(saved().bookings,initial.bookings);
+  click('[data-expense-remove]',{expenseRemove:'meal'});
+  const previousNotices=removedNotices;
+  handlers.submit({target:{id:'packing-form',values:{item:'Passport'}},preventDefault(){}});
+  assert.equal(removedNotices,previousNotices+1);assert.doesNotMatch(app.innerHTML,/Dinner.*removed/);
+  click('[data-action]',{action:'undo-removal'});assert.equal(saved().expenses.length,0);
+  click('[data-booking-remove]',{bookingRemove:'booking'});
+  const external={...saved(),destination:'Changed elsewhere'};store.set('travelpilot-trip',JSON.stringify(external));
+  click('[data-action]',{action:'undo-removal'});
+  assert.deepEqual(saved(),external);assert.match(modal.innerHTML,/another tab/);
+});
+
+test('expense split controls follow the selected payer', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage};
+  t.after(()=>Object.assign(globalThis,original));
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);initial.groupMembers=[{key:'a',name:'Alex'},{key:'b',name:'Blair'}];
+  const handlers={},app={innerHTML:''},modal={innerHTML:''},participants={disabled:true},help={textContent:''};
+  globalThis.localStorage={getItem:key=>key==='travelpilot-trip'?JSON.stringify(initial):null,setItem:()=>{}};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'#split-participants':participants,'#split-help':help}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  await import('../app.js?expense-payer-controls');
+  handlers.click({target:{closest:selector=>selector==='[data-action]'?{dataset:{action:'add-expense'}}:null,classList:{contains:()=>false}}});
+  assert.match(modal.innerHTML,/id="split-participants" disabled/);
+  const change=value=>handlers.change({target:{value,matches:selector=>selector==='#expense-form [name=payer]'}});
+  await change('a');assert.equal(participants.disabled,false);assert.match(help.textContent,/Select the travelers/);
+  await change('');assert.equal(participants.disabled,true);assert.match(help.textContent,/Choose a payer/);
+});
+
+test('saving activities, bookings and expenses restores useful focus and announces success', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData};
+  t.after(()=>Object.assign(globalThis,original));
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);initial.expenses=[];initial.bookings=[];
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),handlers={},app={innerHTML:''},root={innerHTML:'open'},status={textContent:''};
+  const focused=[];const target=name=>({focus(){focused.push(name);}});
+  const nodes={'#app':app,'#modal-root':root,'#app-announcement':status,'[data-day="1"]':target('day'),'#bookings [data-action="add-booking"]':target('booking'),'[data-action="add-expense"]':target('expense')};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={querySelector:selector=>nodes[selector]||null,addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
+  await import('../app.js?save-focus-feedback');
+  const submit=(id,values)=>handlers.submit({target:{id,values},preventDefault(){}});
+  submit('activity-form',{key:'',name:'Museum',day:'1',time:'10:00',duration:'60',cost:'',area:'Old town',backup:''});
+  assert.equal(focused.at(-1),'day');assert.equal(status.textContent,'Activity saved.');
+  submit('booking-form',{key:'',name:'Train',kind:'transport',status:'confirmed',day:'0',time:'',reference:'',notes:'',activityKey:''});
+  assert.equal(focused.at(-1),'booking');assert.equal(status.textContent,'Booking saved.');
+  submit('expense-form',{key:'',name:'Lunch',amount:'12.50',day:'0'});
+  assert.equal(focused.at(-1),'expense');assert.equal(status.textContent,'Expense saved.');
+});
+
+test('closing nightly stays restores focus after the dashboard is rebuilt', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData,getComputedStyle:globalThis.getComputedStyle};
+  t.after(()=>Object.assign(globalThis,original));
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),handlers={},root={innerHTML:''};
+  const old={dataset:{action:'manage-stays'},isConnected:true,getClientRects:()=>[1]},hidden={dataset:{action:'manage-stays'},isConnected:true,visibility:'hidden',getClientRects:()=>[1],focus(){this.focused=true;}},replacement={dataset:{action:'manage-stays'},isConnected:true,getClientRects:()=>[1],focus(){this.focused=true;}};
+  const app={set innerHTML(value){this.value=value;old.isConnected=false;},get innerHTML(){return this.value;}};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={activeElement:null,querySelector:selector=>({'#app':app,'#modal-root':root}[selector]||null),querySelectorAll:()=>[hidden,replacement],addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}};
+  globalThis.getComputedStyle=node=>({visibility:node.visibility||'visible'});
+  await import('../app.js?modal-opener-restoration');
+  old.isConnected=true;document.activeElement=old;
+  const click=action=>handlers.click({target:{closest:selector=>selector==='[data-action]'?{dataset:{action}}:null,classList:{contains:()=>false}}});
+  click('manage-stays');
+  handlers.submit({target:{id:'stay-form',values:{date:initial.start,name:'Guesthouse',area:'Center',cost:'100'}},preventDefault(){}});
+  assert.equal(old.isConnected,false);assert.match(root.innerHTML,/Nightly stays/);
+  click('close-modal');assert.equal(hidden.focused,undefined);assert.equal(replacement.focused,true);
+});
+
+test('planning forms show date and end-time guidance and accept fractional costs', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData};
+  t.after(()=>Object.assign(globalThis,original));
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),handlers={},app={innerHTML:''},root={innerHTML:''},error={textContent:''},hint={textContent:''},dates={textContent:''},feedback={textContent:''},slots={innerHTML:''};
+  const time={value:'23:30'},durationInput={value:'30'},activityForm={values:{day:'0',duration:'700',key:''}};
+  const nodes={'#app':app,'#modal-root':root,'.form-error':error,'#activity-end-hint':hint,'#trip-dates-hint':dates,'#packing-feedback':feedback,'#slot-results':slots,'#activity-form':activityForm,'#activity-form [name=time]':time,'#activity-form [name=duration]':durationInput};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={querySelector:selector=>nodes[selector]||null,addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
+  await import('../app.js?planning-form-guidance');
+  const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
+  const submit=(id,values)=>handlers.submit({target:{id,values},preventDefault(){}});
+  click('[data-action]',{action:'add-activity'});
+  assert.match(root.innerHTML,/Ends at 11:00/);assert.match(root.innerHTML,/name="cost" min="0" step="any"/);
+  const activitySelector='#activity-form [name=day], #activity-form [name=duration], #activity-form [name=time]';
+  handlers.input({target:{matches:selector=>selector===activitySelector}});
+  assert.match(hint.textContent,/00:00 \(next day\)/);
+  durationInput.value='31';handlers.input({target:{matches:selector=>selector===activitySelector}});
+  assert.match(hint.textContent,/end after midnight/);
+  click('[data-find-slots]',{});assert.match(slots.innerHTML,/Try a shorter duration/);
+  durationInput.value='60';click('[data-use-slot]',{useSlot:'10:30'});assert.match(hint.textContent,/Ends at 11:30/);
+  const before=store.get('travelpilot-trip');
+  submit('activity-form',{key:'',name:'   ',day:'0',time:'10:00',duration:'60',cost:'12.50',area:'Center',backup:''});
+  assert.match(error.textContent,/activity name and area/);assert.equal(store.get('travelpilot-trip'),before);
+  submit('activity-form',{key:'',name:'Gallery',day:'0',time:'10:00',duration:'60',cost:'12.50',area:'Center',backup:''});
+  assert.equal(JSON.parse(store.get('travelpilot-trip')).activities.find(item=>item.name==='Gallery').cost,12.5);
+  click('[data-action]',{action:'edit-trip'});assert.match(root.innerHTML,/5 days · 4 nights/);assert.match(root.innerHTML,/step="any" name="hotelCost"/);
+  const dateSelector='#trip-form [name=start], #trip-form [name=end], #new-trip-form [name=start], #new-trip-form [name=end]';
+  const fields={start:{value:'2027-05-12'},end:{value:'2027-05-12'}},dateForm={elements:{namedItem:name=>fields[name]}};
+  handlers.input({target:{form:dateForm,matches:selector=>selector===dateSelector}});assert.equal(dates.textContent,'1 day · 0 nights');
+  fields.end.value='2027-05-10';handlers.input({target:{form:dateForm,matches:selector=>selector===dateSelector}});assert.match(dates.textContent,/on or after/);
+  fields.end.value='2027-07-01';handlers.input({target:{form:dateForm,matches:selector=>selector===dateSelector}});assert.match(dates.textContent,/31 days/);
+  submit('trip-form',{start:initial.start,end:initial.end,destination:initial.destination,budget:'1500.50',travelers:'2',hotel:initial.hotel,hotelArea:initial.hotelArea,hotelCost:'145.25',transport:initial.transport,transportCost:'240.75',interests:initial.interests,timeZone:initial.timeZone});
+  const saved=JSON.parse(store.get('travelpilot-trip')),restored=parseBackup(backupText(saved));
+  assert.equal(restored.budget,1500.5);assert.equal(restored.hotelCost,145.25);assert.equal(restored.transportCost,240.75);
+  const unchanged=store.get('travelpilot-trip');submit('packing-form',{item:'   '});assert.equal(store.get('travelpilot-trip'),unchanged);assert.match(feedback.textContent,/Enter an item/);
+  handlers.input({target:{matches:selector=>selector==='#packing-form [name=item]'}});assert.equal(feedback.textContent,'');
+});
+
+test('assistant can clear pending chat without stealing focus or reusing cleared history', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData,fetch:globalThis.fetch};
+  t.after(()=>Object.assign(globalThis,original));
+  const handlers={},app={innerHTML:''},root={innerHTML:''},status={textContent:''},requests=[];
+  const body={},outside={};
+  const node=action=>({dataset:action?{action}:{},value:'',focus(){document.activeElement=this;}});
+  const card={_html:'',input:node(),clear:node('clear-chat'),toggle:node('toggle-assistant-prompts'),
+    get innerHTML(){return this._html;},set innerHTML(value){
+      if(this.contains(document.activeElement))document.activeElement=body;
+      this._html=value;this.input=node();this.clear=node('clear-chat');this.toggle=node('toggle-assistant-prompts');
+    },
+    contains(item){return [this.input,this.clear,this.toggle].includes(item);},
+    querySelector(selector){return selector==='#chat-form input'?this.input:selector==='[data-action="clear-chat"]'&&this._html.includes('data-action="clear-chat"')?this.clear:selector==='[data-action="toggle-assistant-prompts"]'?this.toggle:null;}
+  };
+  globalThis.localStorage={getItem:()=>null,setItem:()=>{}};
+  globalThis.document={activeElement:body,querySelector:selector=>({'#app':app,'#modal-root':root,'#app-announcement':status,'.assistant-card':card}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}};
+  globalThis.fetch=(url,options)=>new Promise(resolve=>requests.push({body:JSON.parse(options.body),signal:options.signal,resolve}));
+  await import('../app.js?assistant-clear-and-focus');
+  const submit=(id,values)=>handlers.submit({target:{id,values},preventDefault(){}});
+  const click=action=>handlers.click({target:{closest:selector=>selector==='[data-action]'?{dataset:{action}}:null,classList:{contains:()=>false}}});
+  submit('ai-form',{accessCode:'fixture-access-code'});
+  const first=submit('chat-form',{question:'First question'});
+  assert.equal(requests.length,1);assert.equal(document.activeElement,card.clear);assert.match(card.innerHTML,/Stop &amp; clear/);
+  assert.match(card.innerHTML,/Selected day: May 12/);assert.match(card.innerHTML,/aria-expanded="false"/);
+  click('toggle-assistant-prompts');assert.equal(document.activeElement,card.toggle);assert.match(card.innerHTML,/aria-expanded="true"/);
+  click('clear-chat');assert.equal(requests[0].signal.aborted,true);assert.equal(status.textContent,'Chat cleared.');assert.doesNotMatch(card.innerHTML,/First question/);
+  requests[0].resolve(Response.json({answer:'Late answer'}));await first;assert.doesNotMatch(card.innerHTML,/Late answer/);
+  const second=submit('chat-form',{question:'New question'});assert.deepEqual(requests[1].body.history,[]);
+  document.activeElement=outside;requests[1].resolve(Response.json({answer:'New answer'}));await second;
+  assert.equal(document.activeElement,outside);assert.match(card.innerHTML,/New answer/);
+  click('clear-chat');assert.doesNotMatch(card.innerHTML,/New answer/);assert.match(card.innerHTML,/aria-expanded="true"/);
+});
+
+test('travel alert actions open the right booking or itinerary day', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage};
+  t.after(()=>Object.assign(globalThis,original));
+  const initial=structuredClone(defaultTrip);
+  initial.activities=[{key:'a',name:'<Gallery>',day:1,time:'09:00',duration:120,cost:0,area:'Center',category:'Culture'},
+    {key:'b',name:'Lunch',day:1,time:'10:30',duration:60,cost:0,area:'Center',category:'Food'}];
+  initial.bookings=[{key:'booking"<>&',name:'Train',kind:'transport',status:'cancelled',day:0,time:'',reference:'ABC',notes:'',activityKey:''}];
+  const saved=JSON.stringify(initial),handlers={},app={innerHTML:''},modal={innerHTML:''},itinerary={scrollIntoView(){this.scrolled=true;}},day={focus(){this.focused=true;}};
+  globalThis.localStorage={getItem:key=>key==='travelpilot-trip'?saved:null,setItem:()=>assert.fail('Reviewing an alert must not save changes')};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'#itinerary':itinerary,'[data-day="1"]':day}[selector]||null),querySelectorAll:()=>[],addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  await import('../app.js?actionable-travel-alerts');
+  assert.match(app.innerHTML,/Cancelled booking: Train/);assert.match(app.innerHTML,/data-booking-edit="booking&amp;quot;|data-booking-edit="booking&quot;&lt;&gt;&amp;/);
+  assert.match(app.innerHTML,/Schedule conflict: &lt;Gallery&gt; and Lunch/);assert.match(app.innerHTML,/45 minutes too little between plans, allowing for 15 minutes estimated travel/);assert.match(app.innerHTML,/data-alert-day="1"/);
+  const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
+  click('[data-alert-day], [data-booking-day]',{alertDay:'1'});
+  assert.match(app.innerHTML,/aria-pressed="true" class="day-tab selected" data-day="1"/);assert.equal(itinerary.scrolled,true);assert.equal(day.focused,true);
+  click('[data-booking-edit]',{bookingEdit:'booking"<>&'});assert.match(modal.innerHTML,/Edit booking/);assert.match(modal.innerHTML,/value="Train"/);
+});
+
+test('forecast refresh preserves alert focus or falls back to the alert center', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData,fetch:globalThis.fetch};
+  t.after(()=>Object.assign(globalThis,original));
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);
+  const app={innerHTML:''},root={innerHTML:''},handlers={},requests=[],outside={},body={};
+  const button=()=>({tagName:'BUTTON',getAttribute:name=>({'aria-label':'Review day 2: Schedule conflict','data-alert-day':'1'}[name]??null),focus(){document.activeElement=this;}});
+  const center={_html:'',current:button(),include:true,get innerHTML(){return this._html;},set innerHTML(value){
+    if(document.activeElement===this.current)document.activeElement=body;
+    this._html=value;this.current=button();
+  },contains(node){return node===this.current;},querySelectorAll(){return this.include?[this.current]:[];},focus(){document.activeElement=this;}};
+  globalThis.localStorage={getItem:key=>key==='travelpilot-trip'?JSON.stringify(initial):null,setItem:()=>{}};
+  globalThis.document={activeElement:body,querySelector:selector=>({'#app':app,'#modal-root':root,'#trip-alerts':center}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}};
+  globalThis.fetch=()=>new Promise(resolve=>requests.push(resolve));
+  await import('../app.js?alert-refresh-focus');
+  document.activeElement=center.current;
+  const request=handlers.submit({target:{id:'weather-form',values:{place:'Lisbon'}},preventDefault(){}});
+  assert.equal(document.activeElement,center.current);
+  center.include=false;requests[0](Response.json({results:[]}));await request;
+  assert.equal(document.activeElement,center);
+  document.activeElement=outside;
+  const next=handlers.submit({target:{id:'weather-form',values:{place:'Porto'}},preventDefault(){}});
+  requests[1](Response.json({results:[]}));await next;assert.equal(document.activeElement,outside);
+});
+
+test('booking and expense day filters preserve totals and reveal records saved on other days', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData};
+  t.after(()=>Object.assign(globalThis,original));
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);initial.packing=[];
+  initial.bookings=[{key:'train',name:'Train',kind:'transport',status:'confirmed',day:0,time:'',reference:'',notes:'',activityKey:''},
+    {key:'hotel',name:'Hotel',kind:'stay',status:'confirmed',day:1,time:'',reference:'',notes:'',activityKey:''}];
+  initial.expenses=[{key:'meal',name:'Lunch',amount:10,day:0},{key:'taxi',name:'Taxi',amount:22.5,day:1}];
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),handlers={},app={innerHTML:''},root={innerHTML:''},status={textContent:''};
+  const filterFocus={focus(){this.focused=true;}};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':root,'#app-announcement':status,'[data-record-filter="bookings"]':filterFocus,'[data-record-filter="expenses"]':filterFocus}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
+  await import('../app.js?record-day-filters');
+  const section=name=>app.innerHTML.match(new RegExp(`<section class="${name}-card"[^>]*>([\\s\\S]*?)<\\/section>`))[1];
+  const change=(kind,value)=>handlers.change({target:{value,dataset:{recordFilter:kind},matches:selector=>selector==='[data-record-filter]'}});
+  const clickDay=day=>handlers.click({target:{closest:selector=>selector==='[data-day]'?{dataset:{day:String(day)}}:null,classList:{contains:()=>false}}});
+  const submit=(id,values)=>handlers.submit({target:{id,values},preventDefault(){}});
+  const before=store.get('travelpilot-trip');
+  await change('bookings','day');await change('expenses','day');
+  assert.equal(store.get('travelpilot-trip'),before);assert.equal(filterFocus.focused,true);
+  assert.match(section('bookings'),/Showing 1 of 2/);assert.match(section('bookings'),/Train/);assert.doesNotMatch(section('bookings'),/Hotel/);
+  assert.match(section('expense'),/\$32\.50.*recorded across the trip/);assert.match(section('expense'),/Day 1 spending: <strong>\$10/);
+  assert.match(section('expense'),/Lunch/);assert.doesNotMatch(section('expense'),/Taxi/);
+  clickDay(1);assert.match(section('bookings'),/Hotel/);assert.doesNotMatch(section('bookings'),/Train/);
+  assert.match(section('expense'),/Day 2 spending: <strong>\$22\.50/);assert.match(section('expense'),/Taxi/);
+  clickDay(2);assert.match(section('bookings'),/No bookings on day 3/);assert.match(section('expense'),/No expenses on day 3/);
+  submit('expense-form',{key:'',name:'Snack',amount:'3.50',day:'0'});
+  assert.match(section('expense'),/Snack/);assert.match(status.textContent,/Showing all trip days/);
+  assert.match(section('bookings'),/No bookings on day 3/);
+  submit('booking-form',{key:'',name:'Ferry',kind:'transport',status:'confirmed',day:'0',time:'',reference:'',notes:'',activityKey:''});
+  assert.match(section('bookings'),/Ferry/);assert.match(status.textContent,/Showing all trip days/);
+  await change('bookings','day');await change('expenses','day');
+  submit('new-trip-form',{destination:'Kyoto',start:'2027-06-01',end:'2027-06-03',budget:'1000',travelers:'1',timeZone:'',interests:[]});
+  assert.match(section('bookings'),/value="all" selected/);assert.match(section('expense'),/value="all" selected/);
 });

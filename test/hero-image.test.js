@@ -72,3 +72,30 @@ test('signed in AI lookup displays Wikimedia attribution',async()=>{
   assert.equal(view.photo.src,'https://upload.wikimedia.org/kyoto.jpg');
   assert.equal(view.credit.textContent,'Photo credits · Kyoto');
 });
+
+test('background keeps the current photo until a replacement loads and clears on failure',async()=>{
+  let view=hero();const backgrounds=[];
+  const update=createHeroImageController({getHero:()=>view,setBackground:(url,options)=>{if(!options?.preserve)backgrounds.push(url);},fetchImpl:async url=>page(new URL(url).searchParams.get('titles')==='Kyoto, Japan'?'kyoto':'lisbon')});
+  update('Lisbon');await tick();
+  const oldPhoto=view.photo;
+  oldPhoto.onload();
+  assert.deepEqual(backgrounds,['https://upload.wikimedia.org/lisbon.jpg']);
+  view=hero();update('Kyoto, Japan');
+  assert.equal(backgrounds.at(-1),'https://upload.wikimedia.org/lisbon.jpg');
+  oldPhoto.onload();
+  assert.equal(backgrounds.at(-1),'https://upload.wikimedia.org/lisbon.jpg');
+  await tick();view.photo.onload();
+  assert.equal(backgrounds.at(-1),'https://upload.wikimedia.org/kyoto.jpg');
+  view.photo.onerror();
+  assert.equal(backgrounds.at(-1),null);
+  update.reset();
+  assert.equal(backgrounds.at(-1),null);
+});
+
+test('missing destination photos clear the background after lookup completes',async()=>{
+  const view=hero(),backgrounds=[];
+  const update=createHeroImageController({getHero:()=>view,setBackground:(url,options)=>{if(!options?.preserve)backgrounds.push(url);},fetchImpl:async()=>({ok:true,json:async()=>({query:{pages:{'-1':{missing:''}}}})})});
+  update('Unknown place');
+  await tick();
+  assert.deepEqual(backgrounds,[null]);
+});

@@ -128,5 +128,5 @@ export function createAccounts({env=process.env,fetchImpl=fetch}={}) {
     }
     send(res,404,{error:'not_found'});return true;
   }
-  return {handle};
+  return {getEmail:req=>session(req)?.email,handle};
 }
