@@ -22,3 +22,14 @@ CREATE TABLE IF NOT EXISTS travelpilot_auth_attempts (
   attempts INT UNSIGNED NOT NULL,
   PRIMARY KEY (client_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS travelpilot_audit (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  action VARCHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  revision BIGINT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY travelpilot_audit_user_created (user_id, created_at),
+  CONSTRAINT travelpilot_audit_user FOREIGN KEY (user_id) REFERENCES travelpilot_users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -1,6 +1,8 @@
 import { GROUP_LIMIT, PAYMENT_LIMIT, MAX_EXPENSE_USD, MAX_GROUP_CENTS, validSplit } from './group-expenses.js';
 import { validWeatherLocation } from './weather.js';
 import { dateAt, daysBetween, minutes, timeString, findOpenSlots, validTimeZone, tripTimeZone } from './planner.js';
+import { BOOKING_KINDS, BOOKING_STATUSES, BOOKING_PROVIDERS, DISRUPTION_KINDS, DISRUPTION_STATUSES, DISRUPTION_SEVERITIES } from './disruption-model.js';
+import { AUTOMATION_MODES, normalizeAutomation } from './automation.js';
 
 const TRAVELER_LIMIT=20;
 
@@ -97,8 +99,43 @@ export function parseBackup(text) {
   const bookings=arr(source.bookings ?? [],1000).map(item=>{
     if(!item||typeof item!=='object'||Array.isArray(item))fail();
     const kind=str(item.kind,20),status=str(item.status,20),time=str(item.time ?? '',5,true);
-    if(!['transport','stay','activity','other'].includes(kind)||!['pending','confirmed','cancelled','resolved'].includes(status)||(time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)))fail();
-    return {key:key(item.key,bookingKeys),name:str(item.name,200),kind,status,day:number(item.day,0,count-1,true),time,reference:str(item.reference ?? '',100,true),notes:str(item.notes ?? '',500,true),activityKey:str(item.activityKey ?? '',200,true)};
+    if(!BOOKING_KINDS.includes(kind)||!BOOKING_STATUSES.includes(status)||(time && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)))fail();
+    const booking={key:key(item.key,bookingKeys),name:str(item.name,200),kind,status,day:number(item.day,0,count-1,true),time,reference:str(item.reference ?? '',100,true),notes:str(item.notes ?? '',500,true),activityKey:str(item.activityKey ?? '',200,true)};
+    if(item.provider!==undefined){
+      const provider=str(item.provider,100);
+      if(!BOOKING_PROVIDERS.includes(provider))fail();
+      booking.provider=provider;
+    }
+    if(item.externalId!==undefined)booking.externalId=str(item.externalId,200,true);
+    if(item.lastCheckedAt!==undefined){
+      booking.lastCheckedAt=str(item.lastCheckedAt,40,true);
+      if(booking.lastCheckedAt){
+        const checked=new Date(booking.lastCheckedAt);
+        if(!Number.isFinite(checked.getTime()))fail();
+      }
+    }
+    if(item.cancellationPolicy!==undefined)booking.cancellationPolicy=str(item.cancellationPolicy,1000,true);
+    if(item.price!==undefined){
+      if(!item.price||typeof item.price!=='object'||Array.isArray(item.price)||typeof item.price.confirmed!=='boolean')fail();
+      const amount=item.price.amount===null?null:(typeof item.price.amount==='number'?number(item.price.amount,0,100000000):fail());
+      const currency=str(item.price.currency ?? 'USD',12);
+      booking.price={amount,currency,confirmed:item.price.confirmed};
+    }
+    return booking;
+  });
+  const disruptionKeys=new Set();
+  const disruptions=arr(source.disruptions ?? [],1000).map(item=>{
+    if(!item||typeof item!=='object'||Array.isArray(item))fail();
+    const kind=str(item.kind,30),status=str(item.status,30),severity=str(item.severity,30);
+    if(!DISRUPTION_KINDS.includes(kind)||!DISRUPTION_STATUSES.includes(status)||!DISRUPTION_SEVERITIES.includes(severity))fail();
+    const detectedAt=str(item.detectedAt ?? '',40,true),resolvedAt=str(item.resolvedAt ?? '',40,true);
+    if(detectedAt&&!Number.isFinite(new Date(detectedAt).getTime()))fail();
+    if(resolvedAt&&!Number.isFinite(new Date(resolvedAt).getTime()))fail();
+    if(status==='resolved'&&!resolvedAt)fail();
+    const disruption={key:key(item.key,disruptionKeys),kind,status,severity,source:str(item.source ?? 'manual',100,true),bookingKey:str(item.bookingKey ?? '',200,true),activityKey:str(item.activityKey ?? '',200,true),day:item.day==null?null:number(item.day,0,count-1,true),detectedAt,title:str(item.title,200),detail:str(item.detail ?? '',1000,true),previous:item.previous==null?null:item.previous,next:item.next==null?null:item.next,resolvedAt:resolvedAt||null};
+    if(disruption.previous!=null&&(typeof disruption.previous!=='object'||Array.isArray(disruption.previous)))fail();
+    if(disruption.next!=null&&(typeof disruption.next!=='object'||Array.isArray(disruption.next)))fail();
+    return disruption;
   });
   const stayDates=new Set();
   const stays=arr(source.stays ?? [],30).map(item=>{
@@ -117,5 +154,12 @@ export function parseBackup(text) {
     travelCosts={outbound:leg(source.travelCosts.outbound),return:leg(source.travelCosts.return)};
   }
   const transportUnknown=source.transportUnknown===undefined?Number(Boolean(travelCosts?.outbound.costUSD===null))+Number(Boolean(travelCosts?.return.costUSD===null)):number(source.transportUnknown,0,2,true);
-  return {boarding:str(source.boarding ?? '',200,true),destination:str(source.destination,200,true),timeZone,weatherLocation,start,end,budget:number(source.budget,0,100000000),interests:arr(source.interests,30).map(v=>str(v,100)),hotel:str(source.hotel,200,true),hotelArea:str(source.hotelArea,200,true),hotelCost:number(source.hotelCost,0,100000000),stays,transport:str(source.transport,200,true),transportCost:number(source.transportCost,0,100000000),transportUnknown,...(travelCosts?{travelCosts}:{}),travelers:number(source.travelers,1,20,true),travelerDetails,activities,excluded:arr(source.excluded ?? [],1000).map(v=>str(v,200)),packing,expenses,bookings,...(source.groupMembers==null?{}:{groupMembers}),...(source.groupPayments==null?{}:{groupPayments})};
+  let automation={mode:'notify',spendingLimit:0};
+  if(source.automation!==undefined){
+    if(!source.automation||typeof source.automation!=='object'||Array.isArray(source.automation))fail();
+    const mode=str(source.automation.mode,30);
+    if(!AUTOMATION_MODES.some(([value])=>value===mode))fail();
+    automation=normalizeAutomation({mode,spendingLimit:source.automation.spendingLimit==null?0:number(source.automation.spendingLimit,0,100000000)});
+  }
+  return {boarding:str(source.boarding ?? '',200,true),destination:str(source.destination,200,true),timeZone,weatherLocation,start,end,budget:number(source.budget,0,100000000),interests:arr(source.interests,30).map(v=>str(v,100)),hotel:str(source.hotel,200,true),hotelArea:str(source.hotelArea,200,true),hotelCost:number(source.hotelCost,0,100000000),stays,transport:str(source.transport,200,true),transportCost:number(source.transportCost,0,100000000),transportUnknown,...(travelCosts?{travelCosts}:{}),travelers:number(source.travelers,1,20,true),travelerDetails,activities,excluded:arr(source.excluded ?? [],1000).map(v=>str(v,200)),packing,expenses,bookings,disruptions,automation,...(source.groupMembers==null?{}:{groupMembers}),...(source.groupPayments==null?{}:{groupPayments})};
 }

@@ -70,6 +70,21 @@ test('backups retain bookings and accept older backups without them',()=>{
   assert.throws(()=>parseBackup(JSON.stringify(invalid)));
 });
 
+test('backups preserve provider-neutral booking and disruption models',()=>{
+  const trip=sample();
+  trip.bookings=[{key:'booking-1',name:'Rail ticket',kind:'transport',status:'cancelled',day:0,time:'09:30',reference:'ABC',externalId:'provider-123',provider:'rail',lastCheckedAt:'2027-01-01T10:00:00.000Z',cancellationPolicy:'Refundable before departure.',price:{amount:42,currency:'USD',confirmed:true},notes:'Platform TBD',activityKey:''}];
+  trip.disruptions=[{key:'disruption-1',kind:'cancellation',status:'open',severity:'critical',source:'provider',bookingKey:'booking-1',activityKey:'',day:0,detectedAt:'2027-01-01T10:05:00.000Z',resolvedAt:null,title:'Rail ticket cancelled',detail:'Review onward travel.',previous:{status:'confirmed'},next:{status:'cancelled'}}];
+  const restored=parseBackup(backupText(trip));
+  assert.deepEqual(restored.bookings,trip.bookings);
+  assert.deepEqual(restored.disruptions,trip.disruptions);
+  const invalid=JSON.parse(backupText(trip));
+  invalid.trip.bookings[0].provider='unknown';
+  assert.throws(()=>parseBackup(JSON.stringify(invalid)));
+  invalid.trip.bookings[0].provider='rail';
+  invalid.trip.disruptions[0].kind='unknown';
+  assert.throws(()=>parseBackup(JSON.stringify(invalid)));
+});
+
 test('backup preserves timezone and old backups default to device timezone',()=>{
   const trip=sample();trip.timeZone='Asia/Tokyo';
   assert.equal(parseBackup(backupText(trip)).timeZone,'Asia/Tokyo');
@@ -77,6 +92,14 @@ test('backup preserves timezone and old backups default to device timezone',()=>
   assert.equal(parseBackup(JSON.stringify(old)).timeZone,'');
   old.trip.timeZone='Invalid/Timezone';
   assert.throws(()=>parseBackup(JSON.stringify(old)));
+});
+
+test('backups preserve automation policy and reject unknown modes',()=>{
+  const trip=sample();trip.automation={mode:'replace_free',spendingLimit:40};
+  const restored=parseBackup(backupText(trip));
+  assert.deepEqual(restored.automation,trip.automation);
+  const invalid=JSON.parse(backupText(trip));invalid.trip.automation.mode='unknown';
+  assert.throws(()=>parseBackup(JSON.stringify(invalid)));
 });
 
 test('nightly stay overrides survive backups and reject duplicate or out-of-range dates',()=>{

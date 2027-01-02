@@ -182,3 +182,18 @@ test('rebuilding reserves the cost of custom nightly accommodation',async()=>{
   assert.ok(report.suggestions.every(item=>!item.cost));
   assert.ok(report.unplanned.some(item=>item.reason==='budget'));
 });
+
+test('constraint optimization fits suggestions before and after fixed commitments',async()=>{
+  const {planItinerary,itineraryConstraintReport,conflicts}=await import('../planner.js');
+  const fixed={key:'fixed-lunch',custom:true,name:'Lunch',day:0,time:'12:30',duration:90,area:'Baixa',cost:20,x:6,y:5};
+  const trip={...structuredClone(defaultTrip),budget:1000,hotelCost:0,transportCost:0,activities:[fixed]};
+  const report=planItinerary(trip);
+  assert.ok(report.suggestions.length>0);
+  assert.ok(report.fixedCount===1);
+  assert.deepEqual(conflicts([fixed,...report.suggestions]),[]);
+  const constraintReport=itineraryConstraintReport({...trip,activities:[fixed,...report.suggestions]});
+  assert.equal(constraintReport.fixedActivities,1);
+  assert.equal(constraintReport.conflictCount,0);
+  assert.ok(constraintReport.estimatedTravelMinutes>=0);
+  assert.ok(constraintReport.budgetRemaining<=1000);
+});

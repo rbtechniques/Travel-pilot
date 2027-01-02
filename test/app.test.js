@@ -82,6 +82,8 @@ test('activity edits and packing list changes persist across a rebuild', async (
   assert.equal(saved.packing[0].done,true);
   const beforeRebuild=structuredClone(saved.activities);
   click('[data-action]',{action:'rebuild-plan'});
+  assert.match(nodes['modal-root'].innerHTML,/Review rebuilt itinerary/);
+  click('[data-action]',{action:'apply-rebuild'});
   saved=JSON.parse(storage.get('travelpilot-trip'));
   assert.match(nodes.app.innerHTML,/Suggestions rebuilt/);
   assert.equal(saved.activities.find(a=>a.key===key).time,'13:00');
@@ -201,9 +203,9 @@ test('AI chat uses the Profile key and falls back with a provider error', async 
   assert.equal(JSON.parse(requests[0].options.body).context.destination,'Lisbon, Portugal');
   assert.match(card.innerHTML,/OpenAI/);
   assert.match(card.innerHTML,/&lt;b&gt;Take a walk&lt;\/b&gt;/);
-  await submit('chat-form',{question:'What is my budget?'});
+  await submit('chat-form',{question:'Give me a recommendation for dinner'});
   assert.match(card.innerHTML,/OpenAI rejected the API key.*Local answer/);
-  assert.match(card.innerHTML,/estimated trip total/);
+  assert.match(card.innerHTML,/I can help with your daily schedule/);
   assert.match(card.innerHTML,/OpenAI mode/);
 });
 
@@ -232,7 +234,7 @@ test('AI activation uses the profile provider automatically and opens Profile wh
 
 test('AI itinerary ideas require review and reject a stale trip snapshot',async t=>{
   const list={scrollTop:0},dialog={scrollTop:0},choice={focus(){this.focused=true;}},app={innerHTML:''},modal={_html:'',get innerHTML(){return this._html;},set innerHTML(value){this._html=value;list.scrollTop=0;dialog.scrollTop=0;}},card={innerHTML:'',querySelector:()=>null};
-  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);initial.bookings=[{key:'booked',name:'Train',kind:'transport',status:'confirmed',day:0,time:'',reference:'PRIVATE',notes:'',activityKey:''}];
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);initial.activities.push({key:'existing-noon',custom:true,name:'Existing lunch',day:0,time:'12:30',duration:60,cost:0,area:'Baixa'});initial.bookings=[{key:'booked',name:'Train',kind:'transport',status:'confirmed',day:0,time:'',reference:'PRIVATE',notes:'',activityKey:''}];
   const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]), handlers={};
   const originalFetch=globalThis.fetch;
   t.after(()=>{globalThis.fetch=originalFetch;});
@@ -1205,6 +1207,25 @@ test('assistant can clear pending chat without stealing focus or reusing cleared
   document.activeElement=outside;requests[1].resolve(Response.json({answer:'New answer'}));await second;
   assert.equal(document.activeElement,outside);assert.match(card.innerHTML,/New answer/);
   click('clear-chat');assert.doesNotMatch(card.innerHTML,/New answer/);assert.match(card.innerHTML,/aria-expanded="true"/);
+});
+
+test('travel alert automation settings use clear policy rows and persist a choice', async t => {
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData};
+  t.after(()=>Object.assign(globalThis,original));
+  const initial=structuredClone(defaultTrip);initial.automation={mode:'suggest',spendingLimit:25};
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]);
+  const handlers={},app={innerHTML:''},root={innerHTML:''};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':root,'.form-error':{textContent:''}})[selector]||null,addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
+  await import('../app.js?automation-settings-ui');
+  handlers.click({target:{closest:selector=>selector==='[data-action]'?{dataset:{action:'automation-settings'}}:null,classList:{contains:()=>false}}});
+  assert.match(root.innerHTML,/Response level/);
+  assert.match(root.innerHTML,/Replace free activities/);
+  assert.match(root.innerHTML,/Maximum rebooking spend/);
+  handlers.submit({target:{id:'automation-form',values:{mode:'replace_free',spendingLimit:'40'}},preventDefault(){}});
+  const saved=JSON.parse(store.get('travelpilot-trip'));
+  assert.deepEqual(saved.automation,{mode:'replace_free',spendingLimit:40});
 });
 
 test('travel alert actions open the right booking or itinerary day', async t => {

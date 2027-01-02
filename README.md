@@ -128,6 +128,20 @@ The account API key stays in server memory for the eight-hour session and is dis
 
 Edit trip details or choose **Rebuild suggestions** to refresh suggestions around added and edited activities, which stay in place. The planner reserves their known costs, uses estimated travel times and opening hours, and reports suggestions that did not fit. Unknown costs remain excluded. An explicit rebuild can be undone until another change or reload. Use **Change plan** to remove an activity or replace it with its saved backup. Move or remove custom activities on affected days before shortening a trip.
 
+Constraint optimization places suggestions before and after fixed commitments, respects known opening and closing hours, reserves the remaining activity budget, reduces estimated travel, groups nearby areas where possible, and balances activity load across trip days. Rebuild reports include fixed activity count, estimated inter-stop travel, timing conflicts, and opening-hour issues.
+
+Rebuild Suggestions now opens a review transaction before changes are applied. It reports added, removed, and moved stops, estimated cost impact, remaining conflicts, opening-hour issues, and inter-stop travel. Applying requires confirmation and rejects stale trip snapshots; rebuild changes remain undoable until the next trip change or reload.
+
+The chat assistant now runs bounded agent tools for schedules, budgets, activity-fit checks, nearby stops, conflicts, bookings, cancellations, and mutation preparation. Tool answers use the saved trip snapshot. Mutations are never applied through chat; the assistant directs them to the dashboard, where review and confirmation are required.
+
+Travel alert notifications are opt-in. When granted in a supported browser, TravelPilot checks a saved forecast location every 30 minutes and sends only newly appearing alerts while the page remains open. Booking and itinerary alerts can also produce browser notifications after a saved trip change. Notifications never change bookings or itineraries automatically.
+
+Automation settings support notify-only, suggestions, free-activity replacement, and rebook-with-confirmation policies. Replacing a free activity requires a saved backup and no active linked booking; it opens a transaction preview before applying. Paid or linked-booking changes and live provider rebooking are not performed automatically.
+
+Trip files provide a print/save-PDF dashboard view, a shareable text summary, a standalone offline HTML dashboard, text itinerary, calendar export, and JSON backup. Print view hides app navigation and panels that are not part of the trip.
+
+Live booking integrations can be configured on the Node server with `TRAVELPILOT_PROVIDER_STATUS_URL`, `TRAVELPILOT_PROVIDER_ACTION_URL`, and `TRAVELPILOT_PROVIDER_API_KEY`. Status requests receive a booking JSON payload and may return `status`, `delayMinutes`, `updatedTime`, or a disruption object. Action requests require explicit cancellation or rebooking confirmation and receive the action, spending limit, and booking. URLs must be HTTP or HTTPS; keep API keys in server environment variables, never in backups or browser data.
+
 <!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
@@ -151,6 +165,10 @@ In **Spending log → Split expenses**, add your travel companions and choose wh
 <!-- /coderabbit-ai-generated:v1 -->
 
 Use the booking hub to manually track transport, stays, and activities. Linking an activity keeps it in place during rebuilds. Cancelled bookings and missing or mismatched activity links appear as alerts; review the plan and mark cancellations resolved yourself. Bookings and their linked activities keep their calendar dates when the trip start changes. Booking details do not change budget estimates. The JSON backup includes booking references and notes; the text itinerary omits them.
+
+Bookings also carry a provider-neutral data model: provider, external booking ID, last-check timestamp, confirmed or estimated price, and cancellation policy. Disruption records track cancellation, delay, closure, availability, schedule, weather, price, and booking-mismatch events with severity and open/acknowledged/resolved status. These records are stored locally and in JSON backups; live provider refresh and actions are not yet implemented.
+
+The provider adapter registry exposes weather and booking capabilities. Open-Meteo remains the live weather adapter. Booking refresh can record a manual check, but airline, rail, hotel, activity, and booking-platform live status is not claimed until credentials and provider integrations are configured.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
@@ -181,6 +199,12 @@ Travel alerts show forecast advisories for trip dates, newly appearing advisorie
 <!-- /coderabbit-ai-generated:v1 -->
 
 The travel toolkit includes a countdown and clock using the trip timezone, a currency calculator using a rate you provide, and an equal bill and tip splitter. Set the destination timezone in Edit trip. Currency rates are entered by you, and split amounts are rounded for display.
+
+## Production readiness
+
+Copy `.env.example` to your process manager's environment configuration. Never commit provider or AI keys. Run `npm run check:production` to validate configured HTTPS provider endpoints and server key formats. Start with `npm start` and verify `GET /api/health`; it reports configuration booleans without exposing secrets.
+
+Use HTTPS, restrict provider action endpoints to allowlisted hosts, rotate API keys, and keep real PHP/MySQL credentials outside the public web directory. Live PHP/MySQL validation requires PHP 8+, PDO MySQL, outbound HTTPS, and a private `travelpilot-config.php`; this environment may skip that integration test.
 
 ## Planning assumptions
 

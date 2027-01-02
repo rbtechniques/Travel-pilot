@@ -9,7 +9,7 @@ export const catalog = [
   { id:'tram', name:'Ride the historic Tram 28', category:'Experience', area:'Graça', description:'See the city roll by on a classic yellow tram.', duration:75, cost:6, x:8, y:3, open:9, close:19, image:'https://images.unsplash.com/photo-1555881400-74d7acaacd8b?auto=format&fit=crop&w=600&q=80', backup:'Take a self-guided walk through Graça' },
   { id:'castle', name:'São Jorge Castle', category:'Culture', area:'Alfama', description:'Explore centuries of history with sweeping city views.', duration:120, cost:15, x:8, y:4, open:9, close:18, image:'https://images.unsplash.com/photo-1548707309-dcebeab9ea9b?auto=format&fit=crop&w=600&q=80', backup:'Visit the nearby viewpoints' },
 ];
-export const defaultTrip = { destination:'Lisbon, Portugal', timeZone:'Europe/Lisbon', start:'2027-05-12', end:'2027-05-16', budget:1500, interests:['Culture','Food & drink','Sightseeing'], hotel:'Memmo Alfama Hotel', hotelArea:'Alfama', hotelCost:145, transport:'Flight to Lisbon', transportCost:240, travelers:2, activities:[], excluded:[] };
+export const defaultTrip = { destination:'Lisbon, Portugal', timeZone:'Europe/Lisbon', start:'2027-05-12', end:'2027-05-16', budget:1500, interests:['Culture','Food & drink','Sightseeing'], hotel:'Memmo Alfama Hotel', hotelArea:'Alfama', hotelCost:145, transport:'Flight to Lisbon', transportCost:240, travelers:2, activities:[], excluded:[], automation:{mode:'notify',spendingLimit:0} };
 export function daysBetween(start,end) { const a=Date.parse(`${start}T00:00:00Z`), b=Date.parse(`${end}T00:00:00Z`); return Number.isFinite(a)&&Number.isFinite(b) ? Math.round((b-a)/86400000)+1 : 0; }
 export function dateAt(start, offset) { const d=new Date(`${start}T00:00:00Z`); d.setUTCDate(d.getUTCDate()+offset); return d.toISOString().slice(0,10); }
 export function minutes(time) { const [h,m]=time.split(':').map(Number); return h*60+m; }
@@ -79,16 +79,27 @@ export function planItinerary(trip) {
     for(let day=0;day<count;day++) {
       const scheduled=groups[day];
       const earliest=Math.max(570,item.open*60), latest=Math.min(1440,item.close*60)-item.duration;
-      // Any feasible gap starts at the opening time or after an existing stop plus travel.
-      const starts=[earliest,...scheduled.map(a=>minutes(a.time)+a.duration+travelMinutes(a,item))].sort((a,b)=>a-b);
-      const start=starts.find(value=>value>=earliest && value<=latest && scheduled.every(a=>{
-        const other=minutes(a.time), travel=travelMinutes(a,item);
-        return value+item.duration+travel<=other || other+a.duration+travel<=value;
-      }));
-      if(start===undefined) continue;
-      const nearby=scheduled.length?Math.min(...scheduled.map(a=>travelMinutes(a,item))):0;
-      const score=scheduled.length*25+(scheduled.length?nearby:45);
-      if(!best || score<best.score || (score===best.score && start<best.start)) best={day,start,score};
+      // Consider the opening time, gaps before fixed stops, and gaps after every stop.
+      const starts=[earliest];
+      for(const scheduledItem of scheduled){
+        starts.push(minutes(scheduledItem.time)+scheduledItem.duration+travelMinutes(scheduledItem,item));
+        starts.push(minutes(scheduledItem.time)-item.duration-travelMinutes(item,scheduledItem));
+      }
+      const uniqueStarts=[...new Set(starts)].filter(value=>value>=earliest&&value<=latest).sort((a,b)=>a-b);
+      for(const start of uniqueStarts){
+        if(!scheduled.every(a=>{
+          const other=minutes(a.time), travel=travelMinutes(a,item);
+          return start+item.duration+travel<=other || other+a.duration+travel<=start;
+        }))continue;
+        const sameArea=scheduled.filter(a=>a.area && item.area && a.area.toLowerCase()===item.area.toLowerCase()).length;
+        const travelCost=scheduled.length?Math.min(...scheduled.map(a=>travelMinutes(a,item))):45;
+        const clusterPenalty=sameArea?0:Math.round(travelCost/5);
+        const routeCost=scheduled.length?scheduled.reduce((sum,a)=>sum+travelMinutes(a,item),0):0;
+        const loadPenalty=groups[day].length*18;
+        const balancePenalty=Math.abs(groups[day].length-(suggestions.length/count))*4;
+        const score=routeCost+(sameArea?-35:clusterPenalty)+loadPenalty+balancePenalty;
+        if(!best||score<best.score||(score===best.score&&start<best.start)||(score===best.score&&start===best.start&&day<best.day))best={day,start,score};
+      }
     }
     if(!best){unplanned.push({name:item.name,reason:'schedule'});continue;}
     const entry={...item,key:`${best.day}-${item.id}`,day:best.day,time:timeString(best.start)};
@@ -97,6 +108,32 @@ export function planItinerary(trip) {
   return {suggestions,unplanned,fixedCount:fixed.length};
 }
 export function buildItinerary(trip) { return planItinerary(trip).suggestions; }
+export function optimizeItinerary(trip) { return planItinerary(trip); }
+
+export function itineraryConstraintReport(trip) {
+  const count=daysBetween(trip.start,trip.end);
+  const activities=trip.activities||[];
+  const fixed=activities.filter(activity=>activity.custom);
+  const conflictPairs=conflicts(activities);
+  const openingIssues=openingWarnings(activities);
+  let estimatedTravelMinutes=0;
+  for(let day=0;day<count;day++){
+    const stops=activities.filter(activity=>activity.day===day).sort((a,b)=>minutes(a.time)-minutes(b.time));
+    for(let i=1;i<stops.length;i++)estimatedTravelMinutes+=travelMinutes(stops[i-1],stops[i]);
+  }
+  const knownActivityCost=activities.reduce((sum,activity)=>sum+Number(activity.cost||0),0);
+  const budgetRemaining=Number(trip.budget)-totals(trip).total;
+  return {
+    tripDays:count,
+    fixedActivities:fixed.length,
+    paidFixedCost:fixed.reduce((sum,activity)=>sum+Number(activity.cost||0),0),
+    knownActivityCost,
+    budgetRemaining,
+    estimatedTravelMinutes,
+    conflictCount:conflictPairs.length,
+    openingIssueCount:openingIssues.length,
+  };
+}
 
 export function conflicts(activities) { const found=[]; for(let i=0;i<activities.length;i++) for(let j=i+1;j<activities.length;j++){const a=activities[i],b=activities[j]; if(a.day!==b.day) continue; const [first,second]=minutes(a.time)<=minutes(b.time)?[a,b]:[b,a]; if(minutes(first.time)+first.duration+travelMinutes(first,second)>minutes(second.time)) found.push([first,second]); } return found; }
 export function stayForNight(trip, day) {

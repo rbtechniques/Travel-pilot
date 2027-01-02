@@ -39,13 +39,14 @@ test('PHP and MySQL store isolated workspaces and reject stale saves', {skip:!da
   let response=await post('account/signup',credentials);assert.equal(response.status,200);const cookie=response.headers.get('set-cookie').split(';')[0];
   response=await post('account/signup',credentials);assert.equal(response.status,409);
   const stored=sql("SELECT email,password_hash FROM travelpilot.travelpilot_users").stdout;assert.ok(!stored.includes(credentials.password));assert.ok(!stored.includes(credentials.apiKey));
-  response=await fetch(endpoint('workspace'),{headers:{Cookie:cookie}});assert.deepEqual(await response.json(),{revision:0,trip:null,profile:null});
+  response=await fetch(endpoint('workspace'),{headers:{Cookie:cookie}});assert.deepEqual(await response.json(),{revision:0,trip:null,profile:null,audit:[]});
   const trip=JSON.stringify({destination:'Kyoto',start:'2027-01-01',end:'2027-01-02',activities:[],interests:[]}), profile=JSON.stringify({name:'Traveler'});
   response=await post('workspace',{revision:0,trip,profile},cookie);assert.deepEqual(await response.json(),{revision:1});
   response=await post('workspace',{revision:0,trip,profile},cookie);assert.equal(response.status,409);
-  response=await fetch(endpoint('workspace'),{headers:{Cookie:cookie}});assert.deepEqual(await response.json(),{revision:1,trip,profile});
+  response=await fetch(endpoint('workspace'),{headers:{Cookie:cookie}});const saved=await response.json();assert.equal(saved.revision,1);assert.equal(saved.trip,trip);assert.equal(saved.profile,profile);assert.ok(saved.audit.some(item=>item.action==='create'||item.action==='save'));
+  response=await fetch(endpoint('workspace/audit'),{headers:{Cookie:cookie}});assert.ok((await response.json()).audit.length>=1);
   response=await post('account/signup',{...credentials,email:'second@example.com'});assert.equal(response.status,200);const second=response.headers.get('set-cookie').split(';')[0];
-  response=await fetch(endpoint('workspace'),{headers:{Cookie:second}});assert.deepEqual(await response.json(),{revision:0,trip:null,profile:null});
+  response=await fetch(endpoint('workspace'),{headers:{Cookie:second}});assert.deepEqual(await response.json(),{revision:0,trip:null,profile:null,audit:[]});
   response=await post('account/logout',{},cookie);assert.equal(response.status,200);
   response=await fetch(endpoint('workspace'),{headers:{Cookie:cookie}});assert.equal(response.status,401);
   response=await post('account/login',credentials);assert.equal(response.status,200);

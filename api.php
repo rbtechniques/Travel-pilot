@@ -4,6 +4,10 @@ declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: no-referrer');
+header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()');
+header('Cross-Origin-Opener-Policy: same-origin');
 ini_set('display_errors', '0');
 
 function respond(int $status, array $body): void {
@@ -61,6 +65,11 @@ function enforceLimit(PDO $db, string $kind, int $maximum): void {
     $stmt->execute([$hash,$now,$now-60,$now-60]);
     $stmt=$db->prepare('SELECT attempts FROM travelpilot_auth_attempts WHERE client_hash=?');$stmt->execute([$hash]);
     if ((int)$stmt->fetchColumn()>$maximum) respond(429,['error'=>'rate_limited']);
+}
+function recordAudit(PDO $db,int $userId,string $action,int $revision): void {
+    if (!in_array($action,['save','load','create','conflict'],true)) return;
+    $stmt=$db->prepare('INSERT INTO travelpilot_audit (user_id,action,revision) VALUES (?,?,?)');
+    $stmt->execute([$userId,$action,$revision]);
 }
 function validProposal($proposal, int $maximum): bool {
     if (!is_array($proposal) || !is_string($proposal['summary'] ?? null) || strlen($proposal['summary'])>600 || !is_array($proposal['activities'] ?? null) || count($proposal['activities'])>$maximum) return false;
@@ -123,20 +132,41 @@ try {
         session_regenerate_id(true);$_SESSION=['user_id'=>$id,'email'=>$email,'provider'=>$provider,'key'=>$key,'expires'=>time()+28800];
         respond(200,['email'=>$email]);
     }
+    if ($route==='workspace/audit' && $method==='GET' && isset($_SESSION['user_id'])) {
+        $id=$_SESSION['user_id'];
+        $audit=$db->prepare('SELECT action,revision,created_at FROM travelpilot_audit WHERE user_id=? ORDER BY id DESC LIMIT 50');$audit->execute([$id]);
+        respond(200,['audit'=>array_map(static fn($entry)=>['action'=>$entry['action'],'revision'=>(int)$entry['revision'],'createdAt'=>$entry['created_at']],$audit->fetchAll(PDO::FETCH_ASSOC))]);
+    }
+    if ($route==='workspace/audit' && $method==='POST' && isset($_SESSION['user_id'])) {
+        $body=input(4096);$action=$body['action'] ?? null;$revision=$body['revision'] ?? null;
+        if (!in_array($action,['load'],true)||!is_int($revision)||$revision<0)respond(400,['error'=>'invalid_request']);
+        recordAudit($db,$_SESSION['user_id'],'load',$revision);respond(200,['ok'=>true]);
+    }
+    if ($route==='workspace/audit' && isset($_SESSION['user_id']))respond(405,['error'=>'method_not_allowed']);
+    if ($route==='workspace/audit')respond(401,['error'=>'sign_in_required']);
     if ($route==='workspace' && isset($_SESSION['user_id'])) {
         $id=$_SESSION['user_id'];
         if ($method==='GET') {
             $stmt=$db->prepare('SELECT revision,trip_data,profile_data FROM travelpilot_workspaces WHERE user_id=?');$stmt->execute([$id]);$row=$stmt->fetch(PDO::FETCH_ASSOC);
-            respond(200,$row?['revision'=>(int)$row['revision'],'trip'=>$row['trip_data'],'profile'=>$row['profile_data']]:['revision'=>0,'trip'=>null,'profile'=>null]);
+            $audit=$db->prepare('SELECT action,revision,created_at FROM travelpilot_audit WHERE user_id=? ORDER BY id DESC LIMIT 20');$audit->execute([$id]);$history=array_map(static fn($entry)=>['action'=>$entry['action'],'revision'=>(int)$entry['revision'],'createdAt'=>$entry['created_at']],$audit->fetchAll(PDO::FETCH_ASSOC));
+            respond(200,$row?['revision'=>(int)$row['revision'],'trip'=>$row['trip_data'],'profile'=>$row['profile_data'],'audit'=>$history]:['revision'=>0,'trip'=>null,'profile'=>null,'audit'=>$history]);
         }
         if ($method==='POST') {
             $body=input(2097152);$revision=$body['revision'] ?? null;$trip=$body['trip'] ?? null;$profile=$body['profile'] ?? null;
             if (!is_int($revision) || $revision<0 || !is_string($trip) || strlen($trip)>1800000 || ($profile!==null && (!is_string($profile) || strlen($profile)>10000))) respond(400,['error'=>'invalid_request']);
             $tripObject=json_decode($trip,true); if (!is_array($tripObject) || !is_string($tripObject['destination'] ?? null) || !is_array($tripObject['activities'] ?? null)) respond(400,['error'=>'invalid_request']);
             if ($profile!==null && !is_array(json_decode($profile,true))) respond(400,['error'=>'invalid_request']);
-            if ($revision===0) { try {$stmt=$db->prepare('INSERT INTO travelpilot_workspaces (user_id,revision,trip_data,profile_data) VALUES (?,1,?,?)');$stmt->execute([$id,$trip,$profile]);} catch(PDOException $e){if (($e->errorInfo[1] ?? null)===1062) respond(409,['error'=>'conflict']);throw $e;} }
-            else { $stmt=$db->prepare('UPDATE travelpilot_workspaces SET revision=revision+1,trip_data=?,profile_data=? WHERE user_id=? AND revision=?');$stmt->execute([$trip,$profile,$id,$revision]);if ($stmt->rowCount()!==1) respond(409,['error'=>'conflict']); }
-            respond(200,['revision'=>$revision+1]);
+            $db->beginTransaction();
+            try {
+                if ($revision===0) { $stmt=$db->prepare('INSERT INTO travelpilot_workspaces (user_id,revision,trip_data,profile_data) VALUES (?,1,?,?)');$stmt->execute([$id,$trip,$profile]);$savedRevision=1;$action='create';}
+                else { $stmt=$db->prepare('UPDATE travelpilot_workspaces SET revision=revision+1,trip_data=?,profile_data=? WHERE user_id=? AND revision=?');$stmt->execute([$trip,$profile,$id,$revision]);if ($stmt->rowCount()!==1){$db->rollBack();recordAudit($db,$id,'conflict',$revision);respond(409,['error'=>'conflict']);}$savedRevision=$revision+1;$action='save';}
+                recordAudit($db,$id,$action,$savedRevision);$db->commit();
+            } catch(PDOException $e) {
+                if ($db->inTransaction())$db->rollBack();
+                if (($e->errorInfo[1] ?? null)===1062)respond(409,['error'=>'conflict']);
+                throw $e;
+            }
+            respond(200,['revision'=>$savedRevision]);
         }
     }
     if ($route==='workspace') respond(401,['error'=>'sign_in_required']);

@@ -1,5 +1,6 @@
 import { bookingAlerts, bookingMismatches, conflicts, openingWarnings, daysBetween, dateAt, localDate, tripTimeZone, minutes, timeString, travelMinutes } from './planner.js';
 import { weatherAdvisories } from './weather.js';
+import { activeDisruptions } from './disruption-model.js';
 
 export function tripCountdown(trip, now = new Date()) {
   const today=localDate(now,tripTimeZone(trip));
@@ -27,6 +28,11 @@ export function tripAlertDetails(trip, forecast) {
     const activity=trip.activities.find(item=>item.key===booking.activityKey);
     const detail=activity?`Linked activity ${activity.name} is on day ${activity.day+1}; this booking is on day ${booking.day+1}.`:'The linked activity is no longer in the itinerary.';
     alerts.push({message:`Review booking dates or linked activity: ${booking.name}`,detail,kind:'booking',group:'Bookings',bookingKey:booking.key,date:dateForDay(booking.day)});
+  }
+  for(const disruption of activeDisruptions(trip)) {
+    if(disruption.kind==='cancellation')continue;
+    const day=disruption.day ?? trip.bookings?.find(booking=>booking.key===disruption.bookingKey)?.day ?? trip.activities?.find(activity=>activity.key===disruption.activityKey)?.day ?? null;
+    alerts.push({message:disruption.title,detail:disruption.detail||`Severity: ${disruption.severity}.`,kind:'disruption',group:'Disruptions',bookingKey:disruption.bookingKey||undefined,disruptionKey:disruption.key,day:Number.isInteger(day)?day:undefined,date:Number.isInteger(day)?dateForDay(day):undefined});
   }
   for(const [a,b] of conflicts(trip.activities)) {
     const travel=travelMinutes(a,b), shortfall=minutes(a.time)+a.duration+travel-minutes(b.time);

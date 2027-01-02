@@ -16,6 +16,8 @@ Include `index.php`, `index.html`, `api.php`, `styles.css`, the browser JavaScri
 4. Copy `php/config.example.php` to `travelpilot-config.php` in the directory **above** `htdocs` (not in the public web directory). Edit the copy with the MySQL hostname, database name, username and password from the control panel. Do not paste credentials into SQL or share them in chat.
 5. Enable HTTPS for the site. Sign up with an email, password and supported image-provider key. Open **Account**, then **Save to cloud** to copy this browser's trips and profile to your account. On another device, sign in to the same account and select **Load from cloud**. Both actions ask for confirmation before replacing data. Cloud saves are manual; repeat Save after edits. A conflicting cloud save is rejected and can be retried after reviewing the latest copy. Export individual trip backups before replacing local data.
 
+The cloud workspace stores account-scoped revisions and a short audit trail of create, save, load, and conflict events. Audit records contain only action, revision, and timestamp; trip content is not duplicated in the audit table.
+
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:d7d9e8aff3d28e450858a8b9b802c1158ce4cdb0e391c43cfc6531c8ce8266ce -->

@@ -46,11 +46,70 @@ test('assistant sends bounded role-separated input and parses the Responses API 
   assert.match(outbound.body.input[0].content,/Lisbon/);
   assert.equal((await fetch(base+'/ai.js')).status,404);
   assert.equal((await fetch(base+'/.env')).status,404);
-  for(const path of ['/','/styles.css','/app.js','/planner.js','/portability.js','/assistant-context.js','/weather.js','/workspace.js','/group-expenses.js']) {
+  for(const path of ['/','/styles.css','/app.js','/planner.js','/portability.js','/assistant-context.js','/weather.js','/workspace.js','/group-expenses.js','/disruption-model.js','/provider-adapters.js','/itinerary-transactions.js','/agent-tools.js','/alert-notifications.js','/automation.js','/dashboard-export.js']) {
     const asset=await fetch(base+path);
     assert.equal(asset.status,200,path);
     await asset.arrayBuffer();
   }
+});
+
+test('readiness health endpoint reports provider configuration without secrets',async t=>{
+  const {base}=await withServer(t,{env:{...env,TRAVELPILOT_PROVIDER_STATUS_URL:'https://provider.example/status',TRAVELPILOT_PROVIDER_ACTION_URL:'https://provider.example/action',TRAVELPILOT_PROVIDER_API_KEY:'fixture-provider-key'},fetchImpl:()=>assert.fail('Health should not call providers')});
+  const response=await fetch(base+'/api/health');
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('x-frame-options'),'DENY');
+  assert.equal(response.headers.get('referrer-policy'),'no-referrer');
+  assert.deepEqual(await response.json(),{status:'ok',aiConfigured:true,providerStatusConfigured:true,providerActionsConfigured:true,cloudMode:'node-or-php'});
+});
+
+test('provider adapters expose capabilities and refresh booking status safely',async t=>{
+  const {base}=await withServer(t,{env,fetchImpl:async()=>Response.json({})});
+  const capabilities=await fetch(base+'/api/adapters');
+  assert.equal(capabilities.status,200);
+  const data=await capabilities.json();
+  assert.equal(data.adapters.open_meteo.forecast,true);
+  assert.equal(data.adapters.airline.bookingStatus,false);
+  const manual=await fetch(base+'/api/adapters/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'booking',booking:{key:'hotel-1',provider:'manual',status:'confirmed'}})});
+  assert.equal(manual.status,200);
+  assert.equal((await manual.json()).result.live,false);
+  const airline=await fetch(base+'/api/adapters/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'booking',booking:{key:'flight-1',provider:'airline',status:'confirmed'}})});
+  assert.equal(airline.status,200);
+  assert.equal((await airline.json()).result.error,'live_status_unavailable');
+  const invalid=await fetch(base+'/api/adapters/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'booking',booking:null})});
+  assert.equal(invalid.status,400);
+});
+
+test('agent tools execute bounded read-only turns and gate mutations',async t=>{
+  const {base}=await withServer(t,{env,fetchImpl:()=>assert.fail('Agent read-only tools should not call AI')});
+  const agent=await fetch(base+'/api/agent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:'What should I do tomorrow morning?',context:{tripDates:['2027-05-12','2027-05-16'],localToday:'2027-05-12',selectedDate:'2027-05-12',timeZone:'Europe/Lisbon',activities:[{date:'2027-05-13',time:'09:30',name:'Museum',area:'Baixa',durationMinutes:60}]}})});
+  assert.equal(agent.status,200);
+  const scheduled=await agent.json();
+  assert.equal(scheduled.tool,'get_schedule');
+  assert.match(scheduled.answer,/Museum/);
+  const mutation=await fetch(base+'/api/agent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:'Cancel my hotel booking',context:{}})});
+  assert.equal(mutation.status,200);
+  const prepared=await mutation.json();
+  assert.equal(prepared.confirmationRequired,true);
+  assert.equal(prepared.mutating,true);
+  const capabilities=await fetch(base+'/api/agent');
+  assert.equal(capabilities.status,200);
+  assert.ok((await capabilities.json()).tools.length>=7);
+});
+
+test('configured provider status and confirmed actions work through server routes',async t=>{
+  const customEnv={...env,TRAVELPILOT_PROVIDER_STATUS_URL:'https://provider.example/status',TRAVELPILOT_PROVIDER_ACTION_URL:'https://provider.example/action',TRAVELPILOT_PROVIDER_API_KEY:'fixture-provider-key'};
+  const {base}=await withServer(t,{env:customEnv,fetchImpl:async(url,options)=>{
+    const body=JSON.parse(options.body);
+    return Response.json(String(url).includes('/status')?{status:'cancelled'}:{result:{status:'requested',action:body.action}});
+  }});
+  const refresh=await fetch(base+'/api/adapters/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'booking',booking:{key:'flight-1',provider:'airline',status:'confirmed'}})});
+  assert.equal(refresh.status,200);
+  assert.equal((await refresh.json()).result.status,'cancelled');
+  const action=await fetch(base+'/api/adapters/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel',confirmed:true,spendingLimit:0,booking:{key:'flight-1',provider:'airline',status:'confirmed'}})});
+  assert.equal(action.status,200);
+  assert.equal((await action.json()).result.result.status,'requested');
+  const unconfirmed=await fetch(base+'/api/adapters/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cancel',confirmed:false,booking:{key:'flight-1',provider:'airline'}})});
+  assert.equal(unconfirmed.status,400);
 });
 
 test('assistant does not call a provider without configuration and hides provider errors',async t=>{
