@@ -646,7 +646,7 @@ test('travel tools show calculator results and surface new weather warnings',asy
   submit('currency-form',{amount:'100',rate:'0.92'});assert.match(currency.textContent,/92 target units/);
   submit('split-form',{amount:'120',tip:'15',people:'3'});assert.match(split.textContent,/138\.00.*46\.00.*Tip: 18\.00/);
   await submit('weather-form',{place:'Lisbon'});click('[data-weather-select]',{weatherSelect:'0'});await new Promise(resolve=>setImmediate(resolve));
-  assert.match(center.innerHTML,/1 of 5 trip days/);assert.match(center.innerHTML,/weather alerts may be incomplete/);
+  assert.match(center.innerHTML,/1 of 5 trip days/);assert.match(center.innerHTML,/forecast for Lisbon, Lisbon, Portugal/);assert.match(center.innerHTML,/Check the forecast for uncovered days when available/);assert.match(center.innerHTML,/weather alerts may be incomplete/);
   click('[data-action]',{action:'refresh-weather'});await new Promise(resolve=>setImmediate(resolve));
   assert.match(center.innerHTML,/New since your last refresh/);assert.match(center.innerHTML,/Thunderstorms forecast/);assert.match(center.innerHTML,/data-alert-day="0"/);assert.match(center.innerHTML,/Europe\/Lisbon/);assert.match(center.innerHTML,/View forecast/);
 });
@@ -953,7 +953,7 @@ test('travel alert actions open the right booking or itinerary day', async t => 
   globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'#itinerary':itinerary,'[data-day="1"]':day}[selector]||null),querySelectorAll:()=>[],addEventListener:(type,handler)=>{handlers[type]=handler;}};
   await import('../app.js?actionable-travel-alerts');
   assert.match(app.innerHTML,/Cancelled booking: Train/);assert.match(app.innerHTML,/data-booking-edit="booking&amp;quot;|data-booking-edit="booking&quot;&lt;&gt;&amp;/);
-  assert.match(app.innerHTML,/Schedule conflict: &lt;Gallery&gt; and Lunch/);assert.match(app.innerHTML,/data-alert-day="1"/);
+  assert.match(app.innerHTML,/Schedule conflict: &lt;Gallery&gt; and Lunch/);assert.match(app.innerHTML,/45 minutes too little between plans, allowing for 15 minutes estimated travel/);assert.match(app.innerHTML,/data-alert-day="1"/);
   const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
   click('[data-alert-day], [data-booking-day]',{alertDay:'1'});
   assert.match(app.innerHTML,/aria-pressed="true" class="day-tab selected" data-day="1"/);assert.equal(itinerary.scrolled,true);assert.equal(day.focused,true);
