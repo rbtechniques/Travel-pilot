@@ -382,6 +382,51 @@ test('deleting a trip keeps the remaining trip intact',async()=>{
   assert.equal(saved._workspace.activeId,'b');
 });
 
+test('selecting and deleting multiple trips preserves unselected trips and confirms first',async()=>{
+  const a=structuredClone(defaultTrip);a.activities=buildItinerary(a);a.bookings=[];a.packing=[];a.expenses=[];
+  const b={...structuredClone(a),destination:'Kyoto, Japan'},c={...structuredClone(a),destination:'Lisbon, Portugal'},d={...structuredClone(a),destination:'Reykjavik, Iceland'};
+  const initial={...a,_workspace:{version:1,activeId:'a',others:[{id:'b',trip:b},{id:'c',trip:c},{id:'d',trip:d}]}};
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),app={innerHTML:''},modal={innerHTML:'',addEventListener(type,handler){if(type==='click')this.clickHandler=handler;}},handlers={};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  await import('../app.js?multi-trip-delete-test');
+  const target=(selector,dataset={})=>({closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}});
+  const clickDocument=(selector,dataset)=>handlers.click({target:target(selector,dataset)});
+  const clickModal=(selector,dataset)=>modal.clickHandler({target:target(selector,dataset)});
+  clickDocument('[data-action]',{action:'manage-trips'});
+  assert.match(modal.innerHTML,/Select multiple trips/);
+  clickModal('[data-action]',{action:'start-trip-selection'});
+  assert.match(modal.innerHTML,/type="checkbox"[^>]+data-trip-multi-select="a"/);
+  assert.match(modal.innerHTML,/disabled title="Summary is not available yet">Summary/);
+  clickModal('[data-trip-multi-select]',{tripMultiSelect:'a'});
+  clickModal('[data-trip-multi-select]',{tripMultiSelect:'b'});
+  assert.match(modal.innerHTML,/Delete trips \(2\)/);
+  clickModal('[data-action]',{action:'delete-selected-trips'});
+  assert.match(modal.innerHTML,/Delete 2 selected trips/);
+  assert.equal(JSON.parse(store.get('travelpilot-trip')).destination,a.destination);
+  clickModal('[data-action]',{action:'cancel-selected-trip-delete'});
+  assert.match(modal.innerHTML,/data-trip-multi-select="a"[^>]+checked/);
+  clickModal('[data-action]',{action:'delete-selected-trips'});
+  clickModal('[data-confirm-selected-trip-delete]');
+  let saved=JSON.parse(store.get('travelpilot-trip'));
+  assert.equal(saved.destination,c.destination);
+  assert.equal(saved._workspace.activeId,'c');
+  assert.deepEqual(saved._workspace.others.map(entry=>entry.id),['d']);
+  clickModal('[data-action]',{action:'start-trip-selection'});
+  clickModal('[data-trip-multi-select]',{tripMultiSelect:'c'});
+  clickModal('[data-trip-multi-select]',{tripMultiSelect:'d'});
+  assert.match(modal.innerHTML,/data-action="delete-selected-trips" disabled/);
+  clickModal('[data-action]',{action:'cancel-trip-selection'});
+  clickModal('[data-action]',{action:'start-trip-selection'});
+  clickModal('[data-trip-multi-select]',{tripMultiSelect:'d'});
+  clickModal('[data-action]',{action:'delete-selected-trips'});
+  clickModal('[data-confirm-selected-trip-delete]');
+  saved=JSON.parse(store.get('travelpilot-trip'));
+  assert.equal(saved.destination,c.destination);
+  assert.equal(saved._workspace.activeId,'c');
+  assert.deepEqual(saved._workspace.others,[]);
+});
+
 test('restoring a backup replaces only the selected trip',async()=>{
   const a=structuredClone(defaultTrip);a.activities=buildItinerary(a);a.bookings=[];a.packing=[];a.expenses=[];
   const b={...structuredClone(a),destination:'Kyoto, Japan'},initial={...a,_workspace:{version:1,activeId:'a',others:[{id:'b',trip:b}]}};

@@ -668,3 +668,6 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
 .ops-task-picker select { width: 100%; padding: .65rem; border: 1px solid #52675c; border-radius: .35rem; background: #fff; color: #1b2b23; font: inherit; }
 .ops-panel [data-ops-task] > h3 { margin: 1.25rem 0 .5rem; }
 .ops-panel [data-ops-queue] > details { border-top: 1px solid #c3cec4; margin-top: 1rem; padding-top: .75rem; }
+.trip-selection-checkbox { width: 18px; height: 18px; flex: none; margin: 0 3px 0 8px; accent-color: #e7e7e7; }
+.trip-selection-actions .button { flex: 1; }
+.trip-selection-actions .button:disabled, .trip-select-action:disabled { opacity: .5; cursor: not-allowed; transform: none; }
