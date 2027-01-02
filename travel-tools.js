@@ -18,14 +18,18 @@ export function forecastChanges(previous, current, trip) {
   });
 }
 
-export function tripAlerts(trip, forecast) {
+export function tripAlertDetails(trip, forecast) {
   const alerts=[];
-  for(const booking of bookingAlerts(trip))alerts.push(`Cancelled booking: ${booking.name}`);
-  for(const booking of bookingMismatches(trip))alerts.push(`Review booking dates or linked activity: ${booking.name}`);
-  for(const [a,b] of conflicts(trip.activities))alerts.push(`Schedule conflict: ${a.name} and ${b.name}`);
-  for(const activity of openingWarnings(trip.activities))alerts.push(`Check opening hours: ${activity.name}`);
-  for(const day of forecast?.days || [])if(day.date>=trip.start && day.date<=trip.end)for(const warning of weatherAdvisories(day))alerts.push(`${day.date}: ${warning}`);
+  for(const booking of bookingAlerts(trip))alerts.push({message:`Cancelled booking: ${booking.name}`,kind:'booking',bookingKey:booking.key});
+  for(const booking of bookingMismatches(trip))alerts.push({message:`Review booking dates or linked activity: ${booking.name}`,kind:'booking',bookingKey:booking.key});
+  for(const [a,b] of conflicts(trip.activities))alerts.push({message:`Schedule conflict: ${a.name} and ${b.name}`,kind:'day',day:a.day});
+  for(const activity of openingWarnings(trip.activities))alerts.push({message:`Check opening hours: ${activity.name}`,kind:'day',day:activity.day});
+  for(const day of forecast?.days || [])if(day.date>=trip.start && day.date<=trip.end)for(const warning of weatherAdvisories(day))alerts.push({message:`${day.date}: ${warning}`,kind:'day',day:daysBetween(trip.start,day.date)-1});
   return alerts;
+}
+
+export function tripAlerts(trip, forecast) {
+  return tripAlertDetails(trip,forecast).map(alert=>alert.message);
 }
 
 export function convertCurrency(amount, rate) {

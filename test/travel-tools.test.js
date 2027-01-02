@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tripCountdown, forecastChanges, tripAlerts, convertCurrency, splitBill } from '../travel-tools.js';
+import { tripCountdown, forecastChanges, tripAlerts, tripAlertDetails, convertCurrency, splitBill } from '../travel-tools.js';
 import { defaultTrip } from '../planner.js';
 
 const trip={...structuredClone(defaultTrip),start:'2027-05-12',end:'2027-05-13',activities:[],bookings:[]};
@@ -25,4 +25,22 @@ test('calculators validate inputs and calculate conversions and equal shares',()
   assert.deepEqual(splitBill(120,15,3),{total:138,perPerson:46});
   assert.equal(splitBill(120,15,0),null);
   assert.equal(splitBill(120,-1,3),null);
+});
+
+
+test('alert details point to the affected booking or trip day without changing alert text',()=>{
+  const activities=[
+    {key:'a',name:'Museum',day:1,time:'09:00',duration:120,open:10},
+    {key:'b',name:'Lunch',day:1,time:'10:30',duration:60}
+  ];
+  const bookings=[{key:'train',name:'Train',status:'cancelled'},
+    {key:'tickets',name:'Tickets',status:'confirmed',day:0,activityKey:'a'}];
+  const plan={...trip,activities,bookings},forecast={days:[day('2027-05-13',95),day('2027-05-14',95)]};
+  const details=tripAlertDetails(plan,forecast);
+  assert.deepEqual(details.map(item=>item.message),tripAlerts(plan,forecast));
+  assert.deepEqual(details.map(({kind,bookingKey,day})=>({kind,...(bookingKey?{bookingKey}:{}),...(day===undefined?{}:{day})})),[
+    {kind:'booking',bookingKey:'train'},{kind:'booking',bookingKey:'tickets'},
+    {kind:'day',day:1},{kind:'day',day:1},{kind:'day',day:1}
+  ]);
+  assert.equal(details.at(-1).message,'2027-05-13: Thunderstorms forecast');
 });
