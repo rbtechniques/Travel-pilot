@@ -803,6 +803,11 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
 .landing-location-results button{border:0;background:transparent;color:#ededed;text-align:left;border-radius:7px;padding:10px 11px;font-size:13px}
 .landing-location-results button:hover,.landing-location-results button:focus-visible{background:#ffffff10}
 .route-fields label{position:relative}
+.place-suggestion-field{position:relative}
+.place-suggestion-results{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 6px);display:grid;max-height:230px;overflow-y:auto;border:1px solid #cbd4c9;border-radius:8px;padding:5px;background:#fff;color:#1c2a22;box-shadow:0 12px 28px rgba(27,50,38,.18)}
+.place-suggestion-results[hidden]{display:none}
+.place-suggestion-results button{width:100%;border:0;border-radius:6px;background:transparent;color:#1c2a22;text-align:left;padding:9px 10px;font-size:13px}
+.place-suggestion-results button:hover,.place-suggestion-results button:focus-visible{background:#edf2ea}
 @media(max-width:600px){
   .landing-location-results{position:relative;left:auto;top:auto;width:100%;margin-top:-2px}
 }
