@@ -24,4 +24,18 @@ The PHP app stores a salted password hash in MySQL. Image-provider keys are kept
 
 <!-- /coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4d255e6079e7dc1d0f4d7b176fdd541671aab2cb53ec306b825f49e9c134bee7 -->
+
 Existing local browser data is left in place until you confirm loading a cloud copy. Cloud data is tied to the PHP account and does not migrate Node account passwords. This deployment has not been tested on a live InfinityFree account; confirm that its PHP extensions and outbound provider connections are available.
+
+## Live inventory on the PHP site
+
+The PHP site uses the same always-on Node inventory worker as the Node app. Deploy the worker with a persistent disk, HTTPS, and at least one supplier configured as described in [Live inventory and price watches](../README.md#live-inventory-and-price-watches). Keep the worker running for scheduled checks; no cron job or MySQL migration is needed on the PHP host.
+
+1. Create a long random secret (32–256 printable ASCII characters without spaces). Set it as `TRAVELPILOT_INVENTORY_BRIDGE_TOKEN` on the Node worker.
+2. In the private PHP config outside `htdocs`, set `inventory_url` to the worker's HTTPS origin, `inventory_token` to the same secret, and `inventory_site` to a stable identifier for this PHP installation (1–50 lowercase letters, digits or hyphens). Keep the site identifier unchanged to preserve access to saved watches. Share the worker and secret only with PHP installations you control; use a different identifier for each installation.
+3. Confirm your PHP host allows outbound HTTPS to the worker. Signed-in travelers can then open **Live inventory & price watches**. A PHP account’s watches are separate from its trip backup and from any Node account.
+
+<!-- /coderabbit-ai-generated:v1 -->
