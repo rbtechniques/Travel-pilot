@@ -1,4 +1,4 @@
-import { briefText, contractHighlights, documentChecks, extractQuote, sourceCurrent } from './ops-local.js';
+import { briefText, contractHighlights, documentChecks, extractQuote, preferredOfferIndex, sourceCurrent } from './ops-local.js';
 
 const title={quote:'Quote',disruption:'Disruption',rules:'Current rules',price_change:'Price change',payment:'Payment',refund:'Refund',policy_exception:'Policy exception'};
 const errors={
@@ -19,7 +19,7 @@ const errors={
 const button=(label,command,attrs='')=>`<button class="button button-outline" type="button" data-ops-command="${command}" ${attrs}>${label}</button>`;
 const submit=label=>`<button class="button button-outline" type="submit">${label}</button>`;
 const field=(label,name,attrs='')=>`<label>${label}<input name="${name}" ${attrs}></label>`;
-const select=(label,name,options)=>`<label>${label}<select name="${name}">${options.map(([value,text])=>`<option value="${value}">${text}</option>`).join('')}</select></label>`;
+const select=(label,name,options)=>`<label>${label}<select name="${name}">${options.map(([value,text,attributes=''])=>`<option value="${value}" ${attributes}>${text}</option>`).join('')}</select></label>`;
 const check=(label,name,attrs='')=>`<label class="ops-check"><input type="checkbox" name="${name}" ${attrs}>${label}</label>`;
 const options=values=>values.map(value=>[value,value]);
 const date='type="date" required';
@@ -89,8 +89,7 @@ export function createOpsPanel({apiUrl,escape}) {
     panel.code='';
     panel.data=null;
     panel.el.querySelector('[data-ops-remote]').hidden=true;
-    panel.el.querySelector('[data-ops-login]').hidden=false;
-    panel.el.querySelector('[data-ops-login]').reset();
+    panel.el.querySelector('[data-ops-login]')?.reset();
     panel.el.querySelector('[data-ops-queue]').replaceChildren();
     panel.el.querySelector('[data-ops-status]').replaceChildren();
     panel.el.querySelector('[data-ops-brief-cases]').replaceChildren();
@@ -98,6 +97,7 @@ export function createOpsPanel({apiUrl,escape}) {
     const preview=panel.el.querySelector('[data-ops-brief]');
     preview.value='';
     preview.hidden=true;
+    showTask(panel);
   }
   function draftText(item,offer) {
     const status=item.flightStatus;
@@ -107,20 +107,27 @@ export function createOpsPanel({apiUrl,escape}) {
         'We are checking options and will follow up after confirming availability.')
       + ' No changes have been made to your booking.';
   }
+  function draftForReview(item,index,threshold) {
+    const offer=item.offers?.[index], now=Date.now();
+    if(!sourceCurrent(item.flightStatus,now) || !sourceCurrent(offer,now) || offer.confidence<threshold)
+      return 'Choose a current option that meets the review threshold to see its message.';
+    return draftText(item,offer);
+  }
   function queue(panel,data) {
     const current=Date.now();
     const checkboxList=panel.el.querySelector('[data-ops-brief-cases]');
     const selected=new Set([...checkboxList.querySelectorAll(':checked')].map(input=>input.value));
-    panel.el.querySelector('[data-ops-status]').textContent=`Access: ${data.role} · Region: ${data.region} · Evidence threshold: ${data.threshold}% · Connected: ${data.capabilities.join(', ') || 'none'}`;
+    panel.el.querySelector('[data-ops-status]').textContent=`Signed in as ${data.role}. ${data.capabilities.length?'Connected sources: '+data.capabilities.join(', '):'No sources connected. Ask your administrator to set them up.'}`;
     panel.el.querySelector('[data-ops-queue]').innerHTML=`
-      <h4>Flight monitors</h4>${data.monitors.length?`<ul class="ops-list">${data.monitors.map(row=>`<li><strong>${escape(textQuery(row.criteria))}</strong>
+      <details><summary>Watched flights (${data.monitors.length})</summary>${data.monitors.length?`<ul class="ops-list">${data.monitors.map(row=>`<li><strong>${escape(textQuery(row.criteria))}</strong>
         <p>Monitor <code>${escape(row.id)}</code></p><p>${escape(affected(row.party))} · ${escape(row.ended?'Travel date ended':row.lastState?.replaceAll('_',' ') || 'Waiting for first check')}${row.ended?'':` · Next check after ${escape(when(row.nextAt))}`}</p>
-        ${button('Remove monitor','unmonitor',`data-case="${escape(row.id)}"`)}</li>`).join('')}</ul>`:'<p>No flights are being monitored.</p>'}
-      <h4>Case queue</h4><p>Latest 100 cases. Handles and outcomes are measured from staff records.</p>
+        ${button('Remove monitor','unmonitor',`data-case="${escape(row.id)}"`)}</li>`).join('')}</ul>`:'<p>No flights are being monitored.</p>'}</details>
+      <h4>Cases</h4><p>Review the latest cases and their sources here.</p>
       ${data.items.length?`<ul class="ops-list">${data.items.map(item=>{
         const {id,type,state,criteria,offers,rule,flightStatus}=item;
         const canReview=data.role==='reviewer' && !item.own && state==='pending';
         const verifiedOffers=offers?.filter(offer=>offer.confidence>=data.threshold && sourceCurrent(offer,current)) || [];
+        const bestIndex=preferredOfferIndex(offers,data.threshold,current);
         const usable=state==='approved' && (!offers || (sourceCurrent(offers[item.selected],current) && (!flightStatus || sourceCurrent(flightStatus,current))));
         const gate=!['quote','disruption','rules'].includes(type);
         const evidenceExpired=Boolean((flightStatus && !sourceCurrent(flightStatus,current)) || (offers?.length && !verifiedOffers.length));
@@ -131,7 +138,7 @@ export function createOpsPanel({apiUrl,escape}) {
         ].filter(Boolean).join(' · ');
         return `<li><strong>${escape(title[type])} · ${escape(stateLabel[state])}</strong>
           <p>${escape(context)}${item.party?` · ${escape(affected(item.party))}`:criteria.party?` · ${escape(criteria.party)} travelers`:''}</p>
-          <p>Case <code>${escape(id)}</code>${item.relatedCase?` · Related case <code>${escape(item.relatedCase)}</code>`:''}${item.monitorId?` · Monitor <code>${escape(item.monitorId)}</code>`:''} · ${escape(when(item.createdAt))}${gate?'':` · Evidence score ${escape(item.confidence)}%`}</p>
+          <details><summary>Case details</summary><p>Case <code>${escape(id)}</code>${item.relatedCase?` · Related case <code>${escape(item.relatedCase)}</code>`:''}${item.monitorId?` · Monitor <code>${escape(item.monitorId)}</code>`:''} · ${escape(when(item.createdAt))}${gate?'':` · Evidence score ${escape(item.confidence)}%`}</p></details>
           <p>${escape(state==='pending' || state==='escalated' || state==='reference'?item.reason:state==='approved'?'Staff approved. Confirm the price and availability before any external action.':'Staff declined this case.')}</p>
           ${rule?`<p>${sourceCurrent(rule,current)?escape(rule.summary):'Source expired. Check with the official authority again.'}</p><p>${rawCite(rule,'Official source')}</p>`:''}
           ${flightStatus?`<p>Flight ${escape(flightStatus.state)}${flightStatus.delayMinutes?` · ${escape(flightStatus.delayMinutes)} minutes`:''} · ${rawCite(flightStatus,'Flight status source')}</p>`:''}
@@ -141,9 +148,9 @@ export function createOpsPanel({apiUrl,escape}) {
             · ${rawCite(offer,'Supplier citation')}${sourceCurrent(offer,current)?'':' · Expired'}
             </li>`).join('')}</ul>`:''}
           ${type==='disruption' && flightStatus && (usable || state==='pending') && !evidenceExpired?`<details><summary>${usable?'Approved traveler draft':'Traveler draft for review'}</summary>
-            <p>${escape(draftText(item,usable?offers[item.selected]:verifiedOffers[0]))}</p></details>`:''}
+            <p data-ops-draft>${escape(usable?draftText(item,offers[item.selected]):draftForReview(item,bestIndex,data.threshold))}</p></details>`:''}
           ${canReview?`<form class="ops-form" data-ops-form="decide" data-case="${escape(id)}">
-            ${offers?.length?select('Option','offer',offers.map((offer,index)=>[index,`${index+1}. ${escape(printOffer(offer))}${offer.confidence<data.threshold?' (below threshold)':''}`])):''}
+            ${offers?.length?select('Option','offer',offers.map((offer,index)=>[index,`${index+1}. ${escape(printOffer(offer))}${offer.confidence<data.threshold?' (below threshold)':!sourceCurrent(offer,current)?' (expired)':''}`,index===bestIndex?'selected':''])):''}
             ${select('Decision','decision',[['approved','Approve'],['rejected','Reject'],['escalated','Escalate for manual review']])}
             ${check('I checked the sources or the external booking and authorize the draft or handoff.','verified')}
             ${submit('Record decision')}${evidenceExpired?'<p>Evidence expired. A fresh lookup is required to approve.</p>':''}</form>`:''}
@@ -155,13 +162,13 @@ export function createOpsPanel({apiUrl,escape}) {
             ${submit('Save outcome')}</form></details>`:''}
         </li>`;
       }).join('')}</ul>`:'<p>No pilot cases yet.</p>'}
-      <h4>Pilot measurements · last 90 days</h4>
+      <details><summary>Measurements · last 90 days</summary>
       <div class="ops-table"><table><thead><tr><th scope="col">Measure</th><th scope="col">Baseline</th><th scope="col">Pilot</th></tr></thead>
       <tbody>${[['handleSeconds','Average handle time',false],['quoteAccuracy','Exact quote match',true],['rebookingSeconds','Average time to rebook',false],
       ['unsupportedRate','Unsupported claim rate',true],['escalationRate','Escalation rate',true]].map(([key,label,percent])=>`<tr><th scope="row">${label}</th>${['baseline','pilot'].map(group=>{
         const {count,value}=data.metrics[group][key];return `<td>${count?`${percent?Math.round(value*1000)/10+'%':value+' s'} (n=${count})`:'No samples'}</td>`;
       }).join('')}</tr>`).join('')}</tbody></table></div>
-      <details><summary>Source and review log</summary><p>Recent events only. No document text, credentials or request bodies are shown.</p>
+      </details><details><summary>Source and review log</summary><p>Recent events only. No document text, credentials or request bodies are shown.</p>
       <ul class="ops-list">${data.audit.map(row=>`<li>${escape(when(row.at))} · ${escape(row.event.replaceAll('_',' '))}
         ${row.kind?` · ${escape(row.kind)}`:''}${row.result?` · ${escape(row.result.replaceAll('_',' '))}`:''}
         ${row.id?` · <code>${escape(row.id)}</code>`:''}</li>`).join('')}</ul></details>`;
@@ -173,9 +180,8 @@ export function createOpsPanel({apiUrl,escape}) {
     const data=await api(panel);
     if(active!==panel || !panel.code)return;
     panel.data=data;
-    panel.el.querySelector('[data-ops-remote]').hidden=false;
-    panel.el.querySelector('[data-ops-login]').hidden=true;
     queue(panel,data);
+    showTask(panel);
   }
   function conditional(form) {
     const category=form.elements.category?.value;
@@ -201,19 +207,35 @@ export function createOpsPanel({apiUrl,escape}) {
     el.className='ops-panel';
     el.innerHTML=`
       <p data-ops-feedback role="status"></p>
+      <label class="ops-task-picker">What would you like to do?
+        <select data-ops-task-picker>
+          <optgroup label="Team workspace">
+            <option value="queue">Review cases</option>
+            <option value="disruption">Check or watch a flight</option>
+            <option value="quote">Create a quote</option>
+            <option value="rules">Check travel rules</option>
+            <option value="gate">Request an approval</option>
+            <option value="baseline">Record a baseline</option>
+          </optgroup>
+          <optgroup label="On this device">
+            <option value="document">Check a document</option>
+            <option value="brief">Create a briefing</option>
+          </optgroup>
+        </select>
+      </label>
       ${account?`<form class="ops-form" data-ops-form="login" data-ops-login>
         ${field('Staff access code','code','type="password" minlength="32" maxlength="256" required autocomplete="off"')}
-        ${submit('Open team workspace')}</form>`:'<p>Sign in to open the team queue. Local document and briefing tools are below.</p>'}
+        ${submit('Open team workspace')}</form>`:'<p data-ops-signin>Sign in to use the team workspace, or choose a tool under On this device.</p>'}
       <div data-ops-remote hidden>
         <p data-ops-status></p>
         ${button('Refresh queue','refresh')} ${button('Lock workspace','lock')}
-        <details><summary>Disruption triage</summary><p>Use the airline flight number and departure date. Enter the number of travelers on the affected booking. The monitor checks the trusted source about every 15 minutes.</p>
+        <section data-ops-task="disruption" hidden><h3>Check or watch a flight</h3><p>Use the airline flight number and departure date. Enter the number of travelers on the affected booking. The monitor checks the trusted source about every 15 minutes.</p>
           <form class="ops-form" data-ops-form="disruption">
             ${field('Flight number','flight','maxlength="7" required')}${field('From airport','origin',code)}${field('To airport','destination',code)}
             ${field('Departure date','start',date)}${people}${currency}${field('Original total (optional)','originalAmount',amount)}
             <div>${submit('Check status and alternatives')} <button type="submit" class="button button-outline" value="monitor">Monitor flight</button></div>
-          </form></details>
-        <details><summary>Quote from a request</summary>
+          </form></section>
+        <section data-ops-task="quote" hidden><h3>Create a quote</h3>
           <p>Paste the email to extract search fields on this device. Confirm the fields before searching approved suppliers.</p>
           <form class="ops-form" data-ops-form="quote">
             <label class="ops-wide">Request email<textarea name="email" maxlength="8000" rows="4" placeholder="Subject: Flight BOS to LHR 2027-05-10 for 4 in USD"></textarea></label>
@@ -223,30 +245,30 @@ export function createOpsPanel({apiUrl,escape}) {
             ${field('Arrival or departure date','start',date)}${field('Return or checkout date','end','type="date"')}
             ${people}${currency}${field('Passport country code','nationality',country)}
             ${field('Local pickup time','pickupTime','type="time" required')}${submit('Search approved inventory')}
-          </form></details>
-        <details><summary>Current rules and closures</summary><form class="ops-form" data-ops-form="rules">
+          </form></section>
+        <section data-ops-task="rules" hidden><h3>Check travel rules</h3><form class="ops-form" data-ops-form="rules">
           ${select('Topic','topic',[['entry','Entry requirements'],['closures','Closures']])}
           ${field('Destination country code','destination',country)}${field('Passport country code','nationality',country)}
-          ${field('Travel date','start',date)}${submit('Check current source')}</form></details>
-        <details><summary>Request a financial or policy decision</summary><p>Use the case ID to track the decision in your booking or finance system.</p>
+          ${field('Travel date','start',date)}${submit('Check current source')}</form></section>
+        <section data-ops-task="gate" hidden><h3>Request an approval</h3><p>Use the case ID to track the decision in your booking or finance system.</p>
           <form class="ops-form" data-ops-form="gate">
             ${select('Request','type',Object.entries(title).slice(3))}
             ${select('Reason','reason',[['supplier_update','Supplier update'],['customer_request','Customer request'],['policy_review','Policy review'],['other','Other']])}
             ${field('Related pilot case ID (optional)','relatedCase','maxlength="36"')}
             ${currency}${field('Amount','amount',amount+' required')}${field('Previous amount','previousAmount',amount+' required')}
             ${submit('Request independent review')}
-          </form></details>
-        <details><summary>Record a baseline measurement</summary><form class="ops-form" data-ops-form="baseline">
+          </form></section>
+        <section data-ops-task="baseline" hidden><h3>Record a baseline</h3><form class="ops-form" data-ops-form="baseline">
           ${field('Staff handle time, seconds','handleSeconds',seconds+' required')}${field('Time to rebook, seconds (if applicable)','rebookingSeconds',seconds)}
           ${select('Quote matched final price','accurate',[['','Not applicable'],['true','Yes'],['false','No']])}
           ${check('Quality review found an unsupported claim','unsupported')}${check('Needed human escalation','escalated')}
-          ${submit('Save baseline')}</form></details>
-        <div data-ops-queue></div>
+          ${submit('Save baseline')}</form></section>
+        <section data-ops-task="queue"><h3>Team cases</h3><div data-ops-queue></div></section>
       </div>
-      <details><summary>Private document check</summary>
+      <section data-ops-task="document" hidden><h3>Check a document</h3>
         <p>English image OCR runs on this device. Compare the results with the original document and current travel rules.</p>
         <form class="ops-form" data-ops-form="document" autocomplete="off">
-          ${select('Document type','kind',[['passport','Passport (TD3 MRZ)'],['visa','Visa'],['booking','Booking form']])}
+          ${select('Document type','kind',[['passport','Passport'],['visa','Visa'],['booking','Booking form']])}
           ${field('Name printed on ticket','ticketName','maxlength="120" required')}
           ${field('Travel date','travelDate',date)}
           ${field('Image (PNG, JPEG or WebP, up to 10 MB)','image','type="file" accept="image/png,image/jpeg,image/webp"')}
@@ -254,8 +276,8 @@ export function createOpsPanel({apiUrl,escape}) {
           <div class="ops-wide">${submit('Check document')} ${button('Clear document','clear-document')}</div>
           <ul class="ops-wide" data-ops-document role="status"></ul>
         </form>
-      </details>
-      <details><summary>Supplier contract and briefing pack</summary>
+      </section>
+      <section data-ops-task="brief" hidden><h3>Create a briefing</h3>
         <p>Extract relevant contract lines and assemble a staff draft from selected cases. Review before sharing.</p>
         <form class="ops-form" data-ops-form="brief" autocomplete="off">
           ${field('Briefing title','title','maxlength="120" required value="Group travel briefing"')}
@@ -265,8 +287,19 @@ export function createOpsPanel({apiUrl,escape}) {
           <div class="ops-wide">${submit('Build draft')} ${button('Download draft','download')} ${button('Clear draft','clear-brief')}</div>
           <textarea class="ops-wide" data-ops-brief rows="8" aria-label="Briefing preview" readonly hidden></textarea>
         </form>
-      </details>`;
+      </section>`;
     return el;
+  }
+  function showTask(panel) {
+    const task=panel.el.querySelector('[data-ops-task-picker]').value;
+    const local=['document','brief'].includes(task);
+    const login=panel.el.querySelector('[data-ops-login]');
+    const signedIn=Boolean(panel.code && panel.data);
+    if(login)login.hidden=local || signedIn;
+    const signIn=panel.el.querySelector('[data-ops-signin]');
+    if(signIn)signIn.hidden=local;
+    panel.el.querySelector('[data-ops-remote]').hidden=local || !signedIn;
+    panel.el.querySelectorAll('[data-ops-task]').forEach(section=>{section.hidden=section.dataset.opsTask!==task;});
   }
   function generateBrief(panel,form) {
     const data=new FormData(form);
@@ -281,8 +314,15 @@ export function createOpsPanel({apiUrl,escape}) {
   function wire(panel) {
     const {el}=panel;
     el.querySelectorAll('[data-ops-form]').forEach(conditional);
+    showTask(panel);
     el.addEventListener('change',event=>{
+      if(event.target.matches('[data-ops-task-picker]')) {showTask(panel);return;}
       const form=event.target.form;
+      if(form?.dataset.opsForm==='decide' && event.target.name==='offer') {
+        const item=panel.data?.items.find(row=>row.id===form.dataset.case);
+        const draft=form.closest('li')?.querySelector('[data-ops-draft]');
+        if(item && draft)draft.textContent=draftForReview(item,Number(event.target.value),panel.data.threshold);
+      }
       if(form?.dataset.opsForm)conditional(form);
     });
     el.addEventListener('click',async event=>{
@@ -294,7 +334,6 @@ export function createOpsPanel({apiUrl,escape}) {
       if(cmd==='extract') {
         const {values,conflicts}=extractQuote(form.elements.email.value);
         for(const name of new Set([...Object.keys(values),...conflicts]))form.elements[name].value=values[name] ?? '';
-        form.elements.email.value='';
         conditional(form);
         form.querySelector('[data-ops-extract]').textContent=conflicts.length?`Confirm conflicting fields: ${conflicts.join(', ')}.`:
           Object.keys(values).length?'Review extracted criteria and fill in missing fields.':'No recognized criteria. Enter the search fields manually.';
@@ -335,9 +374,6 @@ export function createOpsPanel({apiUrl,escape}) {
         const run=++panel.documentRun;
         const file=data.get('image');
         let text=data.get('text'), ocrScore=null;
-        form.elements.image.value='';
-        form.elements.ticketName.value='';
-        form.elements.text.value='';
         try {
           if(!file?.size && !text.trim())throw Error('No input');
           if(file?.size) {
@@ -348,6 +384,9 @@ export function createOpsPanel({apiUrl,escape}) {
           }
           if(active!==panel || run!==panel.documentRun)return;
           const checks=documentChecks({text,ocrScore,kind:body.kind,ticketName:body.ticketName,travelDate:body.travelDate});
+          form.elements.image.value='';
+          form.elements.ticketName.value='';
+          form.elements.text.value='';
           result.replaceChildren(...checks.map(line=>{const row=document.createElement('li');row.textContent=line;return row;}));
         } catch {if(active===panel && run===panel.documentRun)result.textContent='Could not read the image. Try a smaller image or paste the document text for a local check.';}
         return;
@@ -387,6 +426,10 @@ export function createOpsPanel({apiUrl,escape}) {
           status.append(cite);
         }
         await load(panel);
+        if(active===panel && (result.item || action==='monitor')) {
+          el.querySelector('[data-ops-task-picker]').value='queue';
+          showTask(panel);
+        }
       } catch(error) {if(active===panel)report(panel,error.message);}
       finally {panel.busy=false;}
     });

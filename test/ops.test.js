@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { createOps } from '../ops.js';
 import { createTravelServer } from '../server.js';
-import { briefText, contractHighlights, documentChecks, extractQuote } from '../ops-local.js';
+import { briefText, contractHighlights, documentChecks, extractQuote, preferredOfferIndex } from '../ops-local.js';
 
 const first='first@example.test', second='second@example.test', outsider='outside@example.test';
 const firstCode='fixture-first-staff-code-00000000000000', secondCode='fixture-second-staff-code-000000000000';
@@ -217,4 +217,13 @@ test('bundled OCR exports the worker factory and the local language model reads 
     const result=await worker.recognize(image);
     assert.match(result.data.text,/VISA/i);
   } finally {await worker.terminate();}
+});
+
+test('review selects the first offer that meets the threshold and is still fresh',()=>{
+  const offers=[{confidence:80,freshUntil:time+minute},{confidence:100,freshUntil:time},
+    {confidence:90,freshUntil:time+minute},{confidence:100,freshUntil:time+minute}];
+  assert.equal(preferredOfferIndex(offers,90,time),2);
+  assert.equal(preferredOfferIndex(offers,100,time),3);
+  assert.equal(preferredOfferIndex(offers,90,time+minute),-1);
+  assert.equal(preferredOfferIndex(undefined,90,time),-1);
 });

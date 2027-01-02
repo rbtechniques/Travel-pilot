@@ -103,6 +103,9 @@ export function documentChecks({text,kind,ticketName,travelDate,today=new Date()
 }
 
 export const sourceCurrent=(source,now=Date.now())=>source && source.freshUntil>now;
+// Keep the offer selected for review aligned with the server's confidence and freshness gates.
+export const preferredOfferIndex=(offers,threshold,now=Date.now())=>
+  offers?.findIndex(offer=>offer.confidence>=threshold && sourceCurrent(offer,now)) ?? -1;
 const when=time=>new Date(time).toISOString();
 export function briefText({title,caseItems,highlights=[],now=Date.now()}) {
   const lines=[title,'Staff briefing draft',`Prepared ${when(now)}`,''];
