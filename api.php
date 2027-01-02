@@ -109,6 +109,10 @@ try {
         require __DIR__.'/php/inventory.php';
         proxyInventory($config,$route,$method);
     }
+    if (is_string($route) && ($route==='ops' || str_starts_with($route,'ops/'))) {
+        require __DIR__.'/php/ops.php';
+        proxyOps($config,$route,$method);
+    }
     if ($route==='account/session' && $method==='GET') respond(200,['email'=>$_SESSION['email'] ?? null]);
     if ($route==='account/logout' && $method==='POST') { input(4096); $_SESSION=[]; session_regenerate_id(true); respond(200,['ok'=>true]); }
     if (in_array($route,['account/signup','account/login'],true) && $method==='POST') {
