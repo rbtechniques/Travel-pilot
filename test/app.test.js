@@ -637,7 +637,7 @@ test('travel tools show calculator results and surface new weather warnings',asy
   let forecasts=0;
   globalThis.fetch=async url=>{
     if(String(url).includes('geocoding-api'))return Response.json({results:[{name:'Lisbon',admin1:'Lisbon',country:'Portugal',latitude:38.7,longitude:-9.1,timezone:'Europe/Lisbon'}]});
-    if(String(url).includes('api.open-meteo.com'))return Response.json({timezone:'Europe/Lisbon',daily:{time:[initial.start],weather_code:[forecasts++?95:0],temperature_2m_max:[20],temperature_2m_min:[12],precipitation_probability_max:[0],precipitation_sum:[0],wind_speed_10m_max:[0]}});
+    if(String(url).includes('api.open-meteo.com'))return Response.json({timezone:'Europe/Lisbon',daily:{time:[initial.start],weather_code:[forecasts++?95:0],temperature_2m_max:[20],temperature_2m_min:[12],precipitation_probability_max:[0],precipitation_sum:[0],wind_speed_10m_max:[null]}});
     throw new Error('Unexpected URL');
   };
   await import('../app.js?travel-tools-test');
@@ -646,9 +646,9 @@ test('travel tools show calculator results and surface new weather warnings',asy
   submit('currency-form',{amount:'100',rate:'0.92'});assert.match(currency.textContent,/92 target units/);
   submit('split-form',{amount:'120',tip:'15',people:'3'});assert.match(split.textContent,/138\.00.*46\.00.*Tip: 18\.00/);
   await submit('weather-form',{place:'Lisbon'});click('[data-weather-select]',{weatherSelect:'0'});await new Promise(resolve=>setImmediate(resolve));
-  assert.match(center.innerHTML,/1 of 5 trip days/);
+  assert.match(center.innerHTML,/1 of 5 trip days/);assert.match(center.innerHTML,/weather alerts may be incomplete/);
   click('[data-action]',{action:'refresh-weather'});await new Promise(resolve=>setImmediate(resolve));
-  assert.match(center.innerHTML,/New since your last refresh/);assert.match(center.innerHTML,/Thunderstorms forecast/);assert.match(center.innerHTML,/data-alert-day="0"/);
+  assert.match(center.innerHTML,/New since your last refresh/);assert.match(center.innerHTML,/Thunderstorms forecast/);assert.match(center.innerHTML,/data-alert-day="0"/);assert.match(center.innerHTML,/Europe\/Lisbon/);assert.match(center.innerHTML,/View forecast/);
 });
 
 test('day selection keeps keyboard focus and dialogs contain and restore focus', async t => {

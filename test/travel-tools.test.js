@@ -18,6 +18,20 @@ test('alerts cover trip dates and saved travel issues; changes compare matching 
   const withBooking={...trip,bookings:[{name:'Train',status:'cancelled'}]};
   assert.deepEqual(tripAlerts(withBooking,current),['Cancelled booking: Train','2027-05-12: Thunderstorms forecast','2027-05-12: Precipitation likely']);
 });
+test('alert details identify the booking and itinerary day without changing alert messages',()=>{
+  const activities=[{key:'a',name:'Museum',day:1,time:'10:00',duration:90},{key:'b',name:'Lunch',day:1,time:'11:00',duration:60,close:11}];
+  const planned={...trip,activities,bookings:[{key:'train',name:'Train',status:'cancelled',day:0},{key:'hotel',name:'Hotel',status:'confirmed',day:0,activityKey:'missing'}]};
+  const forecast={days:[day('2027-05-13',95),day('2027-05-14',95)]};
+  const details=tripAlertDetails(planned,forecast);
+  assert.deepEqual(details.map(item=>item.message),tripAlerts(planned,forecast));
+  assert.deepEqual(details.map(({group,date,bookingKey})=>({group,date,bookingKey})),[
+    {group:'Bookings',date:'2027-05-12',bookingKey:'train'},
+    {group:'Bookings',date:'2027-05-12',bookingKey:'hotel'},
+    {group:'Itinerary',date:'2027-05-13',bookingKey:undefined},
+    {group:'Itinerary',date:'2027-05-13',bookingKey:undefined},
+    {group:'Weather',date:'2027-05-13',bookingKey:undefined}
+  ]);
+});
 test('calculators validate inputs and calculate conversions and equal shares',()=>{
   assert.equal(convertCurrency(100,0.92),92);
   assert.equal(convertCurrency(100,0),null);
