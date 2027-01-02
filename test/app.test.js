@@ -26,16 +26,31 @@ test('empty workspace shows a trip creation homepage and preserves account profi
     preventDefault(){}
   });
   assert.match(modal.innerHTML,/Trip details/);
+  assert.match(modal.innerHTML,/name="outboundCost"/);
   assert.doesNotMatch(app.innerHTML,/Trip budget/);
+  handlers.click({target:{closest:selector=>selector==='[data-action]'?{dataset:{action:'close-modal'}}:null,classList:{contains:()=>false}}});
+  assert.equal(storage.has('travelpilot-trip'),false);
   handlers.submit({
-    target:{id:'new-trip-form',values:{start:'2027-06-01',days:'4',budget:'1800',travelers:'2',timeZone:'',outboundMode:'flight',returnMode:'flight',interests:[]}},
+    target:{id:'homepage-trip-form',values:{boarding:'Toronto, Canada',destination:'Kyoto, Japan'}},
+    preventDefault(){}
+  });
+  handlers.submit({
+    target:{id:'new-trip-form',values:{start:'2027-06-01',days:'4',budget:'1800',travelers:'2',timeZone:'',outboundMode:'flight',returnMode:'flight',outboundCost:'230',returnCost:'180',interests:[]}},
     preventDefault(){}
   });
   const saved=JSON.parse(storage.get('travelpilot-trip'));
   assert.equal(saved.destination,'Kyoto, Japan');
   assert.equal(saved.boarding,'Toronto, Canada');
+  assert.equal(saved.travelCosts.outbound.costUSD,230);
+  assert.equal(saved.travelCosts.return.costUSD,180);
+  assert.equal(saved.transportCost,410);
+  assert.equal(saved.transportUnknown,0);
   assert.equal(saved._workspace,undefined);
   assert.match(app.innerHTML,/Kyoto, Japan/);
+  assert.match(app.innerHTML,/class="activity-art" aria-hidden="true"><svg width="32"/);
+  assert.match(app.innerHTML,/M3,3A1,1 0 0,0 2,4V8/);
+  assert.match(app.innerHTML,/path d="m22 2-/);
+  assert.doesNotMatch(app.innerHTML,/images\.unsplash\.com/);
   assert.match(app.innerHTML,/id="traveller-details"/);
   handlers.click({target:{closest:query=>query==='[data-action]'?{dataset:{action:'manage-travelers'}}:null,classList:{contains:()=>false}}});
   assert.match(modal.innerHTML,/Traveller details/);
@@ -332,7 +347,7 @@ test('creating a trip with AI enabled automatically drafts and reviews a day-by-
   assert.match(modal.innerHTML,/Suggestions/);
   assert.match(modal.innerHTML,/class="ai-idea-image" aria-hidden="true"><svg/);
   assert.match(modal.innerHTML,/path d="m22 2-/);
-  assert.match(modal.innerHTML,/path d="M6 3v7M10 3v7/);
+  assert.match(modal.innerHTML,/M3,3A1,1 0 0,0 2,4V8/);
   assert.doesNotMatch(modal.innerHTML,/data-ai-image|Photo credits|Photo:/);
   assert.doesNotMatch(modal.innerHTML,/data-ai-choice="\d+" checked/);
   await handlers.change({target:{matches:selector=>selector==='[data-ai-choice]',dataset:{aiChoice:'0'},checked:true,closest:()=>null}});
@@ -351,6 +366,40 @@ test('creating a trip with AI enabled automatically drafts and reviews a day-by-
   assert.equal(saved.activities.reduce((sum,item)=>sum+(item.cost||0),0),90);
   assert.equal(saved.transportCost,40);
   assert.equal(saved.travelCosts.outbound.costUSD,5);
+});
+
+test('closing trip setup suggestions keeps fare estimation running in the background',async t=>{
+  const store=new Map(),app={innerHTML:''},modal={innerHTML:'',addEventListener:(type,handler)=>{modalHandlers[type]=handler;}},status={textContent:''},handlers={},modalHandlers={};
+  const original={fetch:globalThis.fetch,document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData,window:globalThis.window};
+  t.after(()=>Object.assign(globalThis,original));
+  globalThis.window=undefined;
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){const value=this.values[key];return Array.isArray(value)?value:value===null?[]:[value];}};
+  globalThis.document={querySelector:selector=>{
+    if(selector==='#plan-progress')return modal.innerHTML.includes('id="plan-progress"')?{}:null;
+    return {'#app':app,'#modal-root':modal,'#app-announcement':status}[selector]||null;
+  },addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  let finishRequest;
+  globalThis.fetch=()=>new Promise(resolve=>{finishRequest=resolve;});
+  await import('../app.js?trip-setup-background-test');
+  const submit=(id,values)=>handlers.submit({target:{id,values},preventDefault(){}});
+  submit('ai-form',{accessCode:'fixture-access-code'});
+  submit('new-trip-form',{boarding:'Toronto, Canada',destination:'Kyoto, Japan'});
+  submit('new-trip-form',{start:'2027-06-01',days:'3',budget:'1000',travelers:'1',timeZone:'Asia/Tokyo',outboundMode:'flight',returnMode:'flight',interests:[]});
+  assert.match(modal.innerHTML,/up to two minutes/);
+  handlers.click({target:{closest:selector=>selector==='[data-action]'?{dataset:{action:'close-modal'}}:null,classList:{contains:()=>false}}});
+  assert.equal(modal.innerHTML,'');
+  finishRequest(Response.json({proposal:{summary:'A starter plan',activities:[{date:'2027-06-01',time:'10:00',durationMinutes:60,estimatedCostUSD:15,name:'City museum',area:'Center',description:'Visit the museum.',backup:'Walk nearby',category:'Culture'}]},travelCosts:{outboundUSD:120,returnUSD:140}}));
+  await new Promise(resolve=>setImmediate(resolve));
+  const saved=JSON.parse(store.get('travelpilot-trip'));
+  assert.equal(saved.travelCosts.outbound.costUSD,120);
+  assert.equal(saved.travelCosts.return.costUSD,140);
+  assert.equal(saved.transportCost,260);
+  assert.equal(saved.transportUnknown,0);
+  assert.match(status.textContent,/Travel estimates updated/);
+  assert.equal(modal.innerHTML,'');
+  handlers.click({target:{closest:selector=>selector==='[data-action]'?{dataset:{action:'ai-ideas'}}:null,classList:{contains:()=>false}}});
+  assert.match(modal.innerHTML,/Review suggestions/);
 });
 
 test('a failed automatic draft offers starter-plan fallback and retries the same request',async t=>{
@@ -1310,4 +1359,81 @@ test('booking and expense day filters preserve totals and reveal records saved o
   submit('new-trip-form',{boarding:'Paris, France',destination:'Kyoto, Japan'});
   submit('new-trip-form',{start:'2027-06-01',days:'3',budget:'1000',travelers:'1',timeZone:'',outboundMode:'flight',returnMode:'flight',interests:[]});
   assert.match(section('bookings'),/value="all" selected/);assert.match(section('expense'),/value="all" selected/);
+});
+
+test('manual disruption reports preview impact and require confirmation before changing the itinerary',async t=>{
+  const original={document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData};
+  t.after(()=>Object.assign(globalThis,original));
+  const initial={...structuredClone(defaultTrip),packing:[],expenses:[],bookings:[],disruptions:[],
+    activities:[{key:'0-gallery',id:'gallery',custom:false,name:'Gallery',day:0,time:'10:00',duration:60,cost:18,area:'Alfama',backup:'Visit the garden'}],
+  };
+  initial.bookings=[{key:'gallery-ticket',name:'Gallery ticket',kind:'activity',status:'confirmed',day:0,activityKey:'0-gallery'}];
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),handlers={},app={innerHTML:''},root={innerHTML:''};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+  globalThis.document={
+    querySelector:selector=>({'#app':app,'#modal-root':root,'.form-error':{textContent:''}}[selector]||null),
+    addEventListener:(type,handler)=>{handlers[type]=handler;},
+  };
+  globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
+  await import('../app.js?disruption-workflow-test');
+  const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
+  const submit=(id,values)=>handlers.submit({target:{id,values},preventDefault(){}});
+
+  click('[data-action="report-disruption"]',{action:'report-disruption'});
+  assert.match(root.innerHTML,/Report a trip disruption/);
+  assert.match(root.innerHTML,/<option value="other" selected>Other<\/option>/);
+  submit('disruption-form',{kind:'closure',severity:'critical',affected:'activity:0-gallery',day:'0',delayMinutes:'',title:'Gallery closed',detail:'Closure notice'});
+  let saved=JSON.parse(store.get('travelpilot-trip'));
+  const eventKey=saved.disruptions[0].key;
+  assert.equal(saved.disruptions[0].activityKey,'0-gallery');
+  assert.equal(saved.activities[0].name,'Gallery');
+  assert.match(root.innerHTML,/Review disruption impact/);
+  assert.match(root.innerHTML,/Saved backup preview/);
+  assert.match(root.innerHTML,/Replacement cost is TBD and excluded/);
+
+  click('[data-disruption-plan]',{disruptionPlan:'backup',disruptionKey:eventKey});
+  assert.match(root.innerHTML,/Confirm saved backup/);
+  assert.match(root.innerHTML,/Apply reviewed plan/);
+  assert.equal(JSON.parse(store.get('travelpilot-trip')).activities[0].name,'Gallery');
+
+  click('[data-action="apply-disruption-plan"]',{action:'apply-disruption-plan'});
+  saved=JSON.parse(store.get('travelpilot-trip'));
+  assert.equal(saved.activities[0].name,'Visit the garden');
+  assert.equal(saved.activities[0].cost,null);
+  assert.ok(saved.excluded.includes('gallery'));
+  assert.equal(saved.disruptions[0].status,'acknowledged');
+  assert.equal(saved.disruptions[0].activityKey,'0-gallery');
+  assert.equal(saved.disruptions[0].next.appliedActivityKey,saved.activities[0].key);
+  assert.equal(saved.bookings[0].status,'confirmed');
+  assert.equal(saved.bookings[0].activityKey,'0-gallery');
+  assert.match(root.innerHTML,/The disruption report remains open/);
+
+  click('[data-disruption-resolve]',{disruptionResolve:eventKey});
+  assert.equal(JSON.parse(store.get('travelpilot-trip')).disruptions[0].status,'resolved');
+
+  const replacementKey=`disruption-backup-${eventKey}`;
+  click('[data-action="report-disruption"]',{action:'report-disruption'});
+  submit('disruption-form',{kind:'delay',severity:'warning',affected:`activity:${replacementKey}`,day:'0',delayMinutes:'30',title:'Activity starts late',detail:'Updated schedule'});
+  saved=JSON.parse(store.get('travelpilot-trip'));
+  const delayKey=saved.disruptions.find(item=>item.title==='Activity starts late').key;
+  assert.match(root.innerHTML,/Delay adjustment preview/);
+  click('[data-disruption-plan]',{disruptionPlan:'delay',disruptionKey:delayKey});
+  assert.match(root.innerHTML,/Confirm delay adjustment/);
+  assert.equal(JSON.parse(store.get('travelpilot-trip')).activities[0].time,'10:00');
+  click('[data-action="apply-disruption-plan"]',{action:'apply-disruption-plan'});
+  saved=JSON.parse(store.get('travelpilot-trip'));
+  assert.equal(saved.activities[0].time,'10:30');
+  assert.equal(saved.disruptions.find(item=>item.key===delayKey).status,'acknowledged');
+  click('[data-disruption-resolve]',{disruptionResolve:delayKey});
+  assert.equal(JSON.parse(store.get('travelpilot-trip')).disruptions.find(item=>item.key===delayKey).status,'resolved');
+
+  click('[data-action="report-disruption"]',{action:'report-disruption'});
+  submit('disruption-form',{kind:'cancellation',severity:'critical',affected:'booking:gallery-ticket',day:'0',delayMinutes:'',title:'Ticket cancelled',detail:'Provider email'});
+  saved=JSON.parse(store.get('travelpilot-trip'));
+  assert.equal(saved.bookings[0].status,'cancelled');
+  const cancellationKey=saved.disruptions.find(item=>item.title==='Ticket cancelled').key;
+  click('[data-disruption-resolve]',{disruptionResolve:cancellationKey});
+  saved=JSON.parse(store.get('travelpilot-trip'));
+  assert.equal(saved.bookings[0].status,'resolved');
+  assert.equal(saved.disruptions.find(item=>item.key===cancellationKey).status,'resolved');
 });

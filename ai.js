@@ -146,7 +146,7 @@ export async function answerWithAI({input, apiKey, model, fetchImpl, planning=fa
     method:'POST',
     headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json'},
     body:JSON.stringify({model,instructions:instructionsOverride || (tripSetup?tripSetupInstructions:alternatives?alternativeInstructions:planning?planInstructions:instructions),input,store:false,max_output_tokens:planning?7000:1100,...(planning?{text:{format:{type:'json_schema',name:tripSetup?'trip_setup':'trip_ideas',strict:true,schema}}}:{})}),
-    signal:AbortSignal.timeout(planning?45000:15000),
+    signal:AbortSignal.timeout(planning?120000:15000),
     redirect:'error',
   });
   await requireProviderSuccess(response,provider);
@@ -170,7 +170,7 @@ async function answerWithOtherProvider({input,apiKey,model,fetchImpl,planning,al
   const headers=anthropic?{'x-api-key':apiKey,'anthropic-version':'2023-06-01','Content-Type':'application/json'}:{'x-goog-api-key':apiKey,'Content-Type':'application/json'};
   const schema=tripSetup?tripSetupSchema:planSchema;
   const body=anthropic?{model,system,max_tokens:planning?7000:1100,messages:input,...(planning?{output_config:{format:{type:'json_schema',schema}}}:{})}:{systemInstruction:{parts:[{text:system}]},contents:input.map(item=>({role:item.role==='assistant'?'model':item.role,parts:[{text:item.content}]})),generationConfig:{maxOutputTokens:planning?7000:1100,...(planning?{responseMimeType:'application/json',responseJsonSchema:geminiSchema(schema)}:{})}};
-  const response=await fetchImpl(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(planning?45000:15000),redirect:'error'});
+  const response=await fetchImpl(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(planning?120000:15000),redirect:'error'});
   await requireProviderSuccess(response,provider);
   const result=await response.json();
   if(anthropic?result.stop_reason==='max_tokens':result.candidates?.[0]?.finishReason==='MAX_TOKENS')throw new ProviderError('provider_truncated');

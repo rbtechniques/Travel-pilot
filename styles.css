@@ -872,6 +872,8 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
   .transport-choice{grid-template-columns:1fr}
   .transport-choice legend,.transport-choice>p{grid-column:auto}
 }
+.activity-art{display:grid;place-items:center;flex:none;width:115px;height:105px;color:#9eb8a4}
+@media(max-width:600px){.activity-art{width:68px;height:80px}}
 .modal{scrollbar-gutter:stable;overscroll-behavior:contain}
 *{scrollbar-width:thin;scrollbar-color:#71947c #173d2926}
 *::-webkit-scrollbar{width:3px;height:3px}
@@ -917,3 +919,12 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
   .day-heading,.timeline-item,.route-note{break-inside:avoid}
   a{text-decoration:none;color:#000}
 }
+
+.disruption-records-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.disruption-records-heading .button{min-height:36px;padding:0 12px;font-size:12px}
+.disruption-plan-impact{border-block:1px solid #b1c9b34d;padding:10px 0;margin:12px 0}
+.disruption-plan-impact h3{margin:0 0 6px;font-size:14px}
+.disruption-plan-impact p{margin:5px 0}
+.disruption-plan-impact ul{margin:8px 0;padding-left:20px}
+.disruption-plan-impact li{margin:4px 0}
+@media(max-width:600px){.disruption-records-heading{align-items:flex-start}.disruption-records-heading .button{min-height:40px}}

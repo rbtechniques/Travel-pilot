@@ -28,6 +28,8 @@ Requires Node.js 18 or later. Run `npm ci`, then `npm start` and open `http://lo
 
 Open **Profile → AI connection**, choose OpenAI, Anthropic, or Gemini, enter that provider's API key, and save it. **Use AI** automatically uses the key already set for this page; if no key is set, it opens Profile so you can configure one. The key stays in page memory and is cleared on reload or sign-out. Switching trips turns AI off; choose **Use AI** to re-enable the configured provider. Use HTTPS on remote deployments.
 
+New-trip setup accepts optional outbound and return fare estimates in USD. AI can estimate blank legs when connected, but these are not live fare quotes; without a user-entered or AI estimate, a leg remains TBD. Trip-planning requests may take up to two minutes. Closing the loading dialog does not cancel trip-setup fare estimation; results update the saved trip when available.
+
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:84bdb30c099e5f7b1daa92c36d3a1d2b607155111afc0c885a5492fae71402b5 -->
@@ -166,7 +168,9 @@ In **Spending log → Split expenses**, add your travel companions and choose wh
 
 Use the booking hub to manually track transport, stays, and activities. Linking an activity keeps it in place during rebuilds. Cancelled bookings and missing or mismatched activity links appear as alerts; review the plan and mark cancellations resolved yourself. Bookings and their linked activities keep their calendar dates when the trip start changes. Booking details do not change budget estimates. The JSON backup includes booking references and notes; the text itinerary omits them.
 
-Bookings also carry a provider-neutral data model: provider, external booking ID, last-check timestamp, confirmed or estimated price, and cancellation policy. Disruption records track cancellation, delay, closure, availability, schedule, weather, price, and booking-mismatch events with severity and open/acknowledged/resolved status. These records are stored locally and in JSON backups; live provider refresh and actions are not yet implemented.
+Bookings also carry a provider-neutral data model: provider, external booking ID, last-check timestamp, confirmed or estimated price, and cancellation policy. In **Travel alerts → Disruption reports**, record a cancellation, delay, closure, availability, schedule, weather, price, booking-mismatch, or other event and optionally link it to a booking or activity. **Review impact** shows the affected plan, known activity costs, linked bookings, and available saved-backup or delay previews. Applying a saved backup or delay adjustment requires a second confirmation and reports estimated cost, timing, opening-hour, and travel impacts. Unknown replacement costs remain excluded from estimates; linked booking records are not changed by an itinerary replacement. Mark a report resolved after reviewing it. Recording a cancellation against a booking updates only its local status and never contacts the provider. Reports are stored locally and in trip backups.
+
+Live provider status and booking actions still require a configured adapter endpoint and credentials; the manual disruption workflow does not claim to verify live provider information.
 
 The provider adapter registry exposes weather and booking capabilities. Open-Meteo remains the live weather adapter. Booking refresh can record a manual check, but airline, rail, hotel, activity, and booking-platform live status is not claimed until credentials and provider integrations are configured.
 

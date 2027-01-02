@@ -46,7 +46,7 @@ test('assistant sends bounded role-separated input and parses the Responses API 
   assert.match(outbound.body.input[0].content,/Lisbon/);
   assert.equal((await fetch(base+'/ai.js')).status,404);
   assert.equal((await fetch(base+'/.env')).status,404);
-  for(const path of ['/','/styles.css','/app.js','/planner.js','/portability.js','/assistant-context.js','/weather.js','/workspace.js','/group-expenses.js','/disruption-model.js','/provider-adapters.js','/itinerary-transactions.js','/agent-tools.js','/alert-notifications.js','/automation.js','/dashboard-export.js']) {
+  for(const path of ['/','/styles.css','/app.js','/planner.js','/portability.js','/assistant-context.js','/weather.js','/workspace.js','/group-expenses.js','/disruption-model.js','/disruption-impact.js','/provider-adapters.js','/itinerary-transactions.js','/agent-tools.js','/alert-notifications.js','/automation.js','/dashboard-export.js']) {
     const asset=await fetch(base+path);
     assert.equal(asset.status,200,path);
     await asset.arrayBuffer();
