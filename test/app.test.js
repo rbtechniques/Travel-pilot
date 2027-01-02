@@ -3,6 +3,35 @@ import assert from 'node:assert/strict';
 import { defaultTrip, buildItinerary, previewDelay, conflicts } from '../planner.js';
 import { backupText, parseBackup } from '../portability.js';
 
+test('empty workspace shows a trip creation homepage and preserves account profile access', async () => {
+  const storage=new Map(),handlers={},app={innerHTML:''},modal={innerHTML:''};
+  globalThis.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)};
+  globalThis.document={
+    querySelector(selector){return ({'#app':app,'#modal-root':modal,'.form-error':{textContent:''}})[selector]||null;},
+    addEventListener(type,handler){handlers[type]=handler;}
+  };
+  globalThis.FormData=class{
+    constructor(form){this.values=form.values;}
+    get(key){return this.values[key]??null;}
+    getAll(key){return this.values[key]?[...this.values[key]]:[];}
+  };
+  await import('../app.js?empty-homepage-test');
+  assert.match(app.innerHTML,/Where will your next/);
+  assert.match(app.innerHTML,/Boarding city/);
+  assert.match(app.innerHTML,/Traveller profile/);
+  assert.match(app.innerHTML,/Log in \/ Sign up/);
+  assert.doesNotMatch(app.innerHTML,/Nothing planned just yet/);
+  handlers.submit({
+    target:{id:'homepage-trip-form',values:{boarding:'Toronto, Canada',destination:'Kyoto, Japan',start:'2027-06-01',end:'2027-06-04',budget:'1800',travelers:'2',timeZone:''}},
+    preventDefault(){}
+  });
+  const saved=JSON.parse(storage.get('travelpilot-trip'));
+  assert.equal(saved.destination,'Kyoto, Japan');
+  assert.equal(saved.boarding,'Toronto, Canada');
+  assert.equal(saved._workspace,undefined);
+  assert.match(app.innerHTML,/Kyoto, Japan/);
+});
+
 test('activity edits and packing list changes persist across a rebuild', async () => {
   const initial=structuredClone(defaultTrip);
   initial.activities=buildItinerary(initial);
@@ -451,7 +480,8 @@ test('shared expenses, participant edits, and reimbursements persist without dou
 });
 
 test('profile defaults persist independently and the OpenAI key stays in page memory',async t=>{
-  const storage=new Map(),handlers={},app={innerHTML:''},modal={innerHTML:''},card={innerHTML:'',querySelector:()=>null},profileError={textContent:''},keyError={textContent:''};
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);
+  const storage=new Map([['travelpilot-trip',JSON.stringify(initial)]]),handlers={},app={innerHTML:''},modal={innerHTML:''},card={innerHTML:'',querySelector:()=>null},profileError={textContent:''},keyError={textContent:''};
   const oldFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=oldFetch;});
   globalThis.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)};
   globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'.assistant-card':card,'.profile-error':profileError,'.key-error':keyError}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
@@ -541,7 +571,8 @@ test('nightly stays can be edited, restored to default, and protected when trip 
 
 test('sidebar navigation tracks sections and mobile menu can be opened and closed',async t=>{
   const previousWindow=globalThis.window;t.after(()=>{if(previousWindow===undefined)delete globalThis.window;else globalThis.window=previousWindow;});
-  const store=new Map(),handlers={},events={},clickHandlers=[],app={innerHTML:''},modal={innerHTML:''};
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),handlers={},events={},clickHandlers=[],app={innerHTML:''},modal={innerHTML:''};
   const classes=()=>({values:new Set(),toggle(name,value){if(value)this.values.add(name);else this.values.delete(name);}});
   const collapseToggle={attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;}};
   const sidebar={classList:classes(),querySelector:selector=>selector==='.sidebar-collapse-toggle'?collapseToggle:null},toggle={attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;}},close={focus(){this.focused=true;}},backdrop={hidden:true},main={inert:false};
@@ -608,7 +639,8 @@ test('account forms submit credentials and show the signed in state without savi
 
 test('login and signup make AI provider keys available in profile without persisting them',async t=>{
   const previousFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=previousFetch;});
-  const store=new Map(),handlers={},app={innerHTML:''},modal={innerHTML:''},card={innerHTML:'',querySelector:()=>null},requests=[];
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),handlers={},app={innerHTML:''},modal={innerHTML:''},card={innerHTML:'',querySelector:()=>null},requests=[];
   globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
   globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'.assistant-card':card}[selector]||null),addEventListener:(type,handler)=>{handlers[type]=handler;}};
   globalThis.FormData=class{constructor(form){this.values=form.values;}get(key){return this.values[key]??null;}getAll(key){return this.values[key]??[];}};
@@ -672,11 +704,13 @@ test('travel tools show calculator results and surface new weather warnings',asy
 test('day selection keeps keyboard focus and dialogs contain and restore focus', async t => {
   const original={document:globalThis.document,localStorage:globalThis.localStorage};
   t.after(()=>{globalThis.document=original.document;globalThis.localStorage=original.localStorage;});
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);
+  const store=new Map([['travelpilot-trip',JSON.stringify(initial)]]);
   const handlers={},app={innerHTML:''},root={innerHTML:''};
   const focusable=()=>({isConnected:true,focus(){document.activeElement=this;},getClientRects(){return [1];}});
   const opener=focusable(),first=focusable(),last=focusable(),day=focusable();
   const dialog={querySelectorAll:()=>[first,last]};
-  globalThis.localStorage={getItem:()=>null,setItem:()=>{}};
+  globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
   globalThis.document={activeElement:opener,querySelector:selector=>({
     '#app':app,'#modal-root':root,'#modal-root .modal':root.innerHTML?dialog:null,
     '#modal-root input:not([type=hidden]), #modal-root select, #modal-root textarea, #modal-root button':first,
@@ -703,7 +737,8 @@ test('day selection keeps keyboard focus and dialogs contain and restore focus',
 test('dashboard drafts survive updates but are cleared when starting another trip', async t => {
   const original={document:globalThis.document,localStorage:globalThis.localStorage,FormData:globalThis.FormData};
   t.after(()=>{Object.assign(globalThis,original);});
-  const handlers={},store=new Map(),modal={innerHTML:''};
+  const initial=structuredClone(defaultTrip);initial.activities=buildItinerary(initial);
+  const handlers={},store=new Map([['travelpilot-trip',JSON.stringify(initial)]]),modal={innerHTML:''};
   let nodes={};
   const fields=['#packing-form input[name=item]','#weather-form input[name=place]','#chat-form input[name=question]',
     '#currency-form input[name=amount]','#currency-form input[name=rate]',
