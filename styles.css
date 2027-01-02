@@ -641,3 +641,29 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
 .sidebar .avatar{width:36px;height:36px}
 .sidebar .profile strong{font-size:12px;white-space:nowrap}
 .sidebar .profile small{font-size:11px;white-space:nowrap}
+.ops-panel { color: inherit; }
+.ops-panel [hidden] { display: none !important; }
+.ops-panel p { margin: .4rem 0 .8rem; }
+.ops-panel [data-ops-feedback]:empty { display: none; }
+.ops-panel > details, .ops-panel [data-ops-remote] > details { border-top: 1px solid currentColor; margin-top: .9rem; padding-top: .7rem; }
+.ops-panel summary { cursor: pointer; font-weight: 650; }
+.ops-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem 1rem; align-items: end; margin: .8rem 0 1.2rem; }
+.ops-form label { display: grid; gap: .3rem; font-size: .9rem; }
+.ops-form label.ops-check { display: flex; align-items: baseline; gap: .45rem; }
+.ops-form input:not([type="checkbox"]), .ops-form select, .ops-form textarea {
+  width: 100%; min-width: 0; padding: .5rem; border: 1px solid currentColor; border-radius: .35rem; background: transparent; color: inherit; font: inherit;
+}
+.ops-form textarea { resize: vertical; }
+.ops-form .ops-wide { grid-column: 1 / -1; }
+.ops-form button, .ops-list button { justify-self: start; margin-block: .15rem; }
+.ops-list { list-style: none; padding: 0; margin: 0 0 1rem; overflow-wrap: anywhere; }
+.ops-list > li { border-bottom: 1px solid currentColor; padding: .75rem 0; }
+.ops-offers { padding-inline-start: 1.25rem; margin-bottom: .6rem; }
+.ops-table { overflow-x: auto; margin-block: .5rem 1rem; }
+.ops-table table { width: 100%; border-collapse: collapse; }
+.ops-table th, .ops-table td { padding: .45rem .7rem; border-bottom: 1px solid currentColor; text-align: left; }
+
+.ops-task-picker { display: grid; gap: .4rem; max-width: 24rem; margin: .75rem 0 1.25rem; font-weight: 600; }
+.ops-task-picker select { width: 100%; padding: .65rem; border: 1px solid #52675c; border-radius: .35rem; background: #fff; color: #1b2b23; font: inherit; }
+.ops-panel [data-ops-task] > h3 { margin: 1.25rem 0 .5rem; }
+.ops-panel [data-ops-queue] > details { border-top: 1px solid #c3cec4; margin-top: 1rem; padding-top: .75rem; }

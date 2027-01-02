@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import net from 'node:net';
 import { createServer as createHttpsServer } from 'node:https';
+import { createOps } from '../ops.js';
 import { createInventory } from '../inventory.js';
 
 const available=name=>spawnSync('sh',['-c',`command -v ${name}`],{stdio:'ignore'}).status===0;
@@ -49,7 +50,7 @@ test('PHP and MySQL store isolated workspaces and reject stale saves', {skip:!da
   response=await post('account/signup',{...credentials,email:'second@example.com'});assert.equal(response.status,200);const second=response.headers.get('set-cookie').split(';')[0];
   response=await fetch(endpoint('workspace'),{headers:{Cookie:second}});assert.deepEqual(await response.json(),{revision:0,trip:null,profile:null});
   assert.equal((await fetch(endpoint('inventory'),{headers:{Cookie:cookie}})).status,503);
-  await t.test('PHP inventory proxies HTTPS with an account identity from its own session', {
+  await t.test('PHP inventory and ops proxy HTTPS using identities from their own sessions', {
     skip:!available('openssl') || spawnSync('php',['-r','exit(extension_loaded("curl") ? 0 : 1);']).status!==0,
   },async fixture=>{
     const key=join(root,'bridge.key');
@@ -61,15 +62,18 @@ test('PHP and MySQL store isolated workspaces and reject stale saves', {skip:!da
     const inventory=createInventory({env:{TRAVELPILOT_INVENTORY_DIR:join(root,'inventory'),TRAVELPILOT_INVENTORY_BRIDGE_TOKEN:token,
       TRAVELPILOT_HOTEL_FEED_URL:'https://supplier.example/quotes'},clock:()=>now,
       fetchImpl:async()=>Response.json({observedAt:new Date(now).toISOString(),offers:[{title:'Fixture stay',amount:150,currency:'USD'}]})});
+    const firstCode='PHP-first-fixture-code-000000000000000';
+    const ops=createOps({env:{TRAVELPILOT_OPS_REGION:'region-a',TRAVELPILOT_OPS_DIR:join(root,'ops'),TRAVELPILOT_OPS_BRIDGE_TOKEN:token,
+      TRAVELPILOT_OPS_MEMBERS:JSON.stringify({[credentials.email]:{role:'reviewer',code:firstCode}})},clock:()=>now});
     const worker=createHttpsServer({key:await readFile(key),cert:await readFile(ca)},async(req,res)=>{
       try {
-        const reply=await inventory.handle(req,req.url);
+        const reply=await (req.url.startsWith('/api/ops')?ops:inventory).handle(req,req.url);
         res.writeHead(reply.status,{'Content-Type':'application/json'});res.end(JSON.stringify(reply.body));
       } catch {res.writeHead(500);res.end();}
     });
     await new Promise(ready=>worker.listen(0,'127.0.0.1',ready));
     fixture.after(()=>new Promise(done=>worker.close(done)));
-    await writeFile(config,phpConfig+`,'inventory_url'=>'https://127.0.0.1:${worker.address().port}','inventory_token'=>'${token}','inventory_site'=>'fixture'];`);
+    await writeFile(config,phpConfig+`,'inventory_url'=>'https://127.0.0.1:${worker.address().port}','inventory_token'=>'${token}','inventory_site'=>'fixture','ops_url'=>'https://127.0.0.1:${worker.address().port}','ops_token'=>'${token}'];`);
     assert.equal((await fetch(endpoint('inventory'))).status,401);
     const query={category:'hotel',destination:'Kyoto',start:'2027-02-01',end:'2027-02-02',party:1,currency:'USD'};
     const creation=await post('inventory/create',{query,target:200,intervalHours:1},cookie);
@@ -88,6 +92,16 @@ test('PHP and MySQL store isolated workspaces and reject stale saves', {skip:!da
     const other=await (await fetch(endpoint('inventory'),{headers:{Cookie:second,'X-TravelPilot-Inventory-Owner':'fixture:1'}})).json();
     assert.deepEqual(other.watches,[]);
     assert.deepEqual(other.alerts,[]);
+    assert.equal((await fetch(endpoint('ops'),{headers:{'X-TravelPilot-Ops-Code':firstCode}})).status,401);
+    const opsHeaders={'X-TravelPilot-Ops-Code':firstCode};
+    const staff=await fetch(endpoint('ops'),{headers:{...opsHeaders,Cookie:cookie}});
+    assert.equal(staff.status,200);
+    assert.equal((await staff.json()).role,'reviewer');
+    assert.equal((await fetch(endpoint('ops'),{headers:{...opsHeaders,Cookie:second,'X-TravelPilot-Ops-Email':credentials.email}})).status,403);
+    const gate=await fetch(endpoint('ops/gate'),{method:'POST',headers:{...opsHeaders,Cookie:cookie,'Content-Type':'application/json'},
+      body:JSON.stringify({type:'refund',amount:150,currency:'USD',reason:'customer_request'})});
+    assert.equal(gate.status,200);
+    assert.equal((await gate.json()).item.state,'pending');
   });
   response=await post('account/logout',{},cookie);assert.equal(response.status,200);
   response=await fetch(endpoint('workspace'),{headers:{Cookie:cookie}});assert.equal(response.status,401);
