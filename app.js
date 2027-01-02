@@ -1,3 +1,4 @@
+import { createOpsPanel } from './ops-ui.js';
 import { createInventoryPanel } from './inventory-ui.js';
 import { tripCountdown, forecastChanges, tripAlertDetails, convertCurrency, splitBill } from './travel-tools.js';
 import { groupLedger, validSplit, memberInUse, GROUP_LIMIT, PAYMENT_LIMIT, MAX_EXPENSE_USD, MAX_GROUP_CENTS } from './group-expenses.js';
@@ -16,6 +17,7 @@ let accountEmail=null, accountSequence=0;
 const updateHeroImage=createHeroImageController({getHero:()=>$('.hero'),setBackground:url=>{const background=$('#destination-background');if(!background)return;if(url){background.src=url;background.hidden=false;}else{background.hidden=true;background.removeAttribute('src');}}});
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const inventoryPanel=createInventoryPanel({apiUrl,escape});
+const opsPanel=createOpsPanel({apiUrl,escape});
 const money = value => {const amount=Number(value || 0);return `$${amount.toLocaleString('en-US',{minimumFractionDigits:Number.isInteger(amount)?0:2,maximumFractionDigits:3})}`;};
 const icon = (name, size=18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${({grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',map:'<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6ZM9 3v15M15 6v15"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M16 15h2"/>',spark:'<path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3ZM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/>',chevron:'<path d="m9 18 6-6-6-6"/>',down:'<path d="m7 10 5 5 5-5"/>',plus:'<path d="M12 5v14M5 12h14"/>',plane:'<path d="m22 2-7 20-4-9-9-4 20-7ZM11 13l11-11"/>',pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',arrow:'<path d="M5 12h14M14 7l5 5-5 5"/>',edit:'<path d="m4 20 4-.8L19 8l-3-3L5 16l-1 4ZM14 7l3 3"/>',close:'<path d="M18 6 6 18M6 6l12 12"/>',check:'<path d="m5 12 4 4L19 6"/>',coffee:'<path d="M4 8h13v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8ZM17 9h2a2 2 0 0 1 0 4h-2M7 3v2M12 3v2M3 21h16"/>',bed:'<path d="M3 18V7M3 15h18v3M5 15v-5h5a3 3 0 0 1 3 3v2M13 11h5a3 3 0 0 1 3 3v1"/>',alert:'<path d="M12 3 2 21h20L12 3ZM12 9v5M12 17h.01"/>',route:'<circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h6a4 4 0 0 1 0 8H9a4 4 0 0 0-4 4h12"/>',send:'<path d="m22 2-7 20-4-9-9-4 20-7ZM11 13l11-11"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'})[name] || ''}</svg>`;
 let trip, workspace=null, savedRaw=null, lastGoodTrip, lastGoodWorkspace=null, storageProblem='';
@@ -28,7 +30,7 @@ function normalizeTrip(value) { if(!Array.isArray(value.packing))value.packing=[
 normalizeTrip(trip);
 lastGoodTrip=structuredClone(trip);lastGoodWorkspace=workspace?structuredClone(workspace):null;
 let selectedDay=0, renderedDay=null, messages=[], assistantPromptsOpen=true, pendingImport=null, importSequence=0, latestRebuildReport=null, undoActivities=null, undoRemoval=null;
-const NAV_ITEMS=[['overview','Overview','grid'],['itinerary','Your itinerary','calendar'],['travel-plans','Your travel plans','map'],['money-spending','Money & spending','wallet'],['get-ready','Get ready','check'],['live-inventory','Live prices','alert'],['travel-toolkit','Travel toolkit','spark']];
+const NAV_ITEMS=[['overview','Overview','grid'],['itinerary','Your itinerary','calendar'],['travel-plans','Your travel plans','map'],['money-spending','Money & spending','wallet'],['get-ready','Get ready','check'],['live-inventory','Live prices','alert'],['pilot-ops','Team tools','check'],['travel-toolkit','Travel toolkit','spark']];
 let bookingDayFilter='all', expenseDayFilter='all';
 let sidebarOpen=false, sidebarCollapsed=false, activeNav=(typeof window!=='undefined' && NAV_ITEMS.some(([id])=>`#${id}`===window.location?.hash))?window.location.hash.slice(1):'overview';
 function setActiveNav(id) {
@@ -214,6 +216,10 @@ function render() {
           <div class="dashboard-group-heading"><h2 id="inventory-title">Live inventory &amp; price watches</h2><p>Check supplier prices and watch for fares or rates that fit your budget.</p></div>
           <div id="inventory-panel" class="inventory-panel"></div>
         </section>
+        <section class="dashboard-group" id="pilot-ops" aria-labelledby="pilot-ops-title">
+          <div class="dashboard-group-heading"><h2 id="pilot-ops-title">Team tools</h2><p>Choose a task to get started.</p></div>
+          <div id="ops-panel"></div>
+        </section>
         <section class="dashboard-group" id="travel-toolkit" aria-labelledby="toolkit-title">
           <div class="dashboard-group-heading"><h2 id="toolkit-title">Travel toolkit</h2><p>Useful little helpers for your journey.</p></div>
           <div class="dashboard-cards">
@@ -229,6 +235,7 @@ function render() {
   if(renderedDay!==selectedDay)revealSelectedDay();renderedDay=selectedDay;
   discardDashboardDrafts=false;discardWeatherDraft=false;
   inventoryPanel.mount($('#inventory-panel'),accountEmail,trip);
+  opsPanel.mount($('#ops-panel'),accountEmail,trip,workspace?.activeId || 'current');
   updateHeroImage(trip.destination,accountEmail?'unsplash':'wikipedia');
 }
 function revealSelectedDay() {

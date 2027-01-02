@@ -2,7 +2,15 @@
 
 # TravelPilot
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:3b04b0b5bf30455515d59ae4c3334d6ff068729736766755d6564bfcbf03344f -->
+
 A local trip planning dashboard for building and adjusting an itinerary.
+
+For team workflows, supplier configuration, OCR, and pilot metrics, see the [Pilot operations guide](ops-guide.md).
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Run
 
@@ -10,7 +18,13 @@ A local trip planning dashboard for building and adjusting an itinerary.
 
 <!-- coderabbit-ai-generated-section:v1:48e39b9f5db28f3aa7e024488e4f08cdcbf073da6ce138b70d30451440fa47da -->
 
-Requires Node.js 18 or later. Run `npm start` and open `http://localhost:3000`. Run `npm test` for the planner and assistant tests. The default local mode needs no dependencies or API keys.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b4a19949350f76e9a3ebedce8be1b6a2cd33b185a71019ea7062f1fbf1e52baa -->
+
+Requires Node.js 18 or later. Run `npm ci` to install the local OCR assets, then `npm start` and open `http://localhost:3000`. Run `npm test` to verify the planner, assistant, and pilot workflows. Local planning and document checks require no API keys.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ### Enable OpenAI chat
 
@@ -169,7 +183,13 @@ In the activity editor, **Find available times** suggests gaps between 09:00 and
 
 ## Travel alerts and toolkit
 
-Travel alerts show forecast advisories for trip dates, newly appearing advisories after a forecast refresh, and issues in saved bookings and schedules. Select a forecast location and refresh it to check weather; forecasts expire after 30 minutes and only cover the dates supplied by Open-Meteo. Changes are compared only while this page remains open. Booking status is entered manually, and live transport disruptions are not monitored.
+Travel alerts show forecast advisories for trip dates, newly appearing advisories after a forecast refresh, and issues in saved bookings and schedules. Select a forecast location and refresh it to check weather; forecasts expire after 30 minutes and only cover the dates supplied by Open-Meteo. Changes are compared only while this page remains open. <!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b759c665983ada1310bce380cba3e49e854e41089df618f5c683c75ec9fed909 -->
+
+Booking status in the trip dashboard is entered manually. Scheduled flight checks and staff review are available in [Pilot operations](ops-guide.md).
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 The travel toolkit includes a countdown and clock using the trip timezone, a currency calculator using a rate you provide, and an equal bill and tip splitter. Set the destination timezone in Edit trip. Currency rates are not live, and split amounts are rounded for display.
 
