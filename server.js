@@ -3,13 +3,14 @@ import { readFile } from 'node:fs/promises';
 import { timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createAccounts } from './accounts.js';
+import { createInventory } from './inventory.js';
 import { assistantInput, planInput, answerWithAI, DEFAULT_MODEL, ProviderError } from './ai.js';
 
 const publicFiles = new Map([
   ['/','text/html; charset=utf-8'],
   ['/index.html','text/html; charset=utf-8'],
   ['/styles.css','text/css; charset=utf-8'],
-  ...['app.js','planner.js','portability.js','assistant-context.js','proposal.js','weather.js','workspace.js','group-expenses.js','hero-image.js','travel-tools.js'].map(name=>['/'+name,'text/javascript; charset=utf-8']),
+  ...['app.js','planner.js','portability.js','assistant-context.js','proposal.js','weather.js','workspace.js','group-expenses.js','hero-image.js','travel-tools.js','inventory-ui.js'].map(name=>['/'+name,'text/javascript; charset=utf-8']),
 ]);
 const bodyLimit = 160 * 1024;
 
@@ -23,18 +24,26 @@ function authorized(header, secret) {
   return candidate.length === secret.length && timingSafeEqual(candidate,secret);
 }
 
-export function createTravelServer({env=process.env,fetchImpl=fetch}={}) {
+export function createTravelServer({env=process.env,fetchImpl=fetch,inventoryClock=Date.now,scheduleInventory=true}={}) {
   const apiKey=env.OPENAI_API_KEY?.trim(), accessCode=env.TRAVELPILOT_AI_ACCESS_CODE?.trim();
   const secret=Buffer.from(`Bearer ${accessCode || ''}`);
   const enabled=Boolean(apiKey && /^[!-~]{16,128}$/.test(accessCode || ''));
   const model=env.OPENAI_MODEL?.trim() || DEFAULT_MODEL;
   let inFlight=0, recent=[];
   const accounts=createAccounts({env,fetchImpl});
-  return createServer({requestTimeout:20000,headersTimeout:10000}, async (req,res) => {
+  const inventory=createInventory({env,fetchImpl,clock:inventoryClock});
+  const server=createServer({requestTimeout:20000,headersTimeout:10000}, async (req,res) => {
     let pathname, url;
     try { url=new URL(req.url,'http://localhost');pathname=url.pathname; }
     catch { return json(res,400,{error:'invalid_request'}); }
     if (await accounts.handle(req,res,pathname,url)) return;
+    if (pathname === '/api/inventory' || pathname.startsWith('/api/inventory/')) {
+      try {
+        const response=await inventory.handle(req,pathname,accounts.getEmail(req));
+        if(response.status===413)res.setHeader('Connection','close');
+        return json(res,response.status,response.body);
+      } catch {return json(res,503,{error:'inventory_unavailable'});}
+    }
     if (pathname === '/api/assistant') {
       if (req.method !== 'POST') {
         res.setHeader('Allow','POST');
@@ -95,6 +104,17 @@ export function createTravelServer({env=process.env,fetchImpl=fetch}={}) {
       res.end(req.method==='HEAD' ? undefined : body);
     } catch { res.writeHead(404);res.end('Not found'); }
   });
+  if(scheduleInventory) {
+    let interval;
+    server.on('listening',()=>{
+      const tick=()=>inventory.tick().catch(()=>console.error('TravelPilot could not check due inventory watches.'));
+      interval=setInterval(tick,30000);
+      interval.unref();
+      tick();
+    });
+    server.on('close',()=>clearInterval(interval));
+  }
+  return server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

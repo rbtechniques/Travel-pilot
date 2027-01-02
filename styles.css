@@ -572,3 +572,32 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
 /* Group related travel alerts while keeping their review actions together. */
 .alert-group{margin-top:18px}.alert-group h3{margin:0;color:#f0f5f1;font-size:13px}.alert-group h3 span{color:#b4c3b9;font-weight:400}.alert-center .alert-group .alert-list{margin:8px 0 0}.alert-detail{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}.alert-detail strong,.alert-detail small{display:block}.alert-detail small{color:#b4c3b9;font-size:11px}.alert-detail .alert-new{color:#f1d0a1}.alert-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.alert-actions a{font-size:12px;font-weight:700}
 .alert-group .alert-list li{color:#e9f0eb;border-color:#b1c9b34d}.alert-group .alert-list button{color:#e9f0eb;border-color:#b1c9b380}.alert-group .alert-list button:hover{background:#ffffff18}
+
+/* Live offers and account watches use the dashboard's paper and pine palette. */
+.inventory-panel{padding:clamp(16px,3vw,30px);background:#23302c;color:#f0f5f1;border:1px solid #b1c9b33d;border-radius:16px}
+.inventory-panel h3{margin:0;font-size:17px}
+.inventory-panel p{margin:6px 0 12px;color:#bdcec3;font-size:14px;line-height:1.5}
+.inventory-panel strong,.inventory-panel a{overflow-wrap:anywhere}
+.inventory-panel a{color:#c0edcd}
+.inventory-panel label{display:grid;align-content:start;gap:6px;min-width:0;color:#e3eee6;font-size:13px;font-weight:600}
+.inventory-panel small{color:#bdcec3;font-weight:400}
+.inventory-panel input,.inventory-panel select{display:block;width:100%;min-width:0;min-height:42px;padding:8px 10px;border:1px solid #8da99a;border-radius:7px;background:#182622;color:#edf4ee}
+.inventory-panel input::placeholder{color:#a9bbb1}
+.inventory-panel input[readonly]{background:#293931}
+.inventory-form>label{max-width:350px}
+.inventory-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px 16px;margin:14px 0 8px}
+.inventory-target{display:grid;grid-template-columns:minmax(155px,1.5fr) minmax(110px,1fr) minmax(110px,1fr) auto;align-items:end;gap:12px 18px;border-block:1px solid #b1c9b34d;padding:18px 0;margin-top:20px}
+.inventory-target p{margin-bottom:0}
+.inventory-target .button{height:42px}
+.inventory-panel button:disabled{opacity:.55;cursor:wait}
+.inventory-management{margin-top:24px}
+.inventory-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px 15px}
+.inventory-alert-heading{margin-top:24px}
+.inventory-alert-heading span{font-weight:400;color:#c0edcd}
+.inventory-list{margin:8px 0 14px;padding:0;list-style:none}
+.inventory-list li{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 22px;padding:12px 0;border-top:1px solid #b1c9b34d}
+.inventory-list li p{margin:3px 0;font-size:13px}
+.inventory-watch-actions{display:flex;flex-wrap:wrap;align-items:flex-start;gap:0 14px}
+.inventory-panel .text-button{min-height:32px}
+@media(max-width:1150px){.inventory-target{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.inventory-target>div{grid-column:1/-1}.inventory-target .button{justify-self:start}}

@@ -183,7 +183,58 @@ The Lisbon itinerary uses a small built-in sample catalog. Other destinations ge
 
 <!-- coderabbit-ai-generated-section:v1:7f47b687bdbf5c5476fdccd4299b4fa25db221914a6303ee5e2e6f03c31dc58a -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6078e9c787068c719d9f91705641d04453bdd904f9229b86cbcd24bd3c6d2082 -->
+
 The assistant answers a limited set of questions using local rules and the saved itinerary. Ask for a duration, day, and optionally a time to check a potential activity; checks use a 15-minute travel buffer and do not verify opening hours or actual routes. Set the trip timezone in Edit trip using an IANA name such as `Europe/Lisbon`. Today and tomorrow use that timezone; a blank value uses the device timezone. Changing the timezone keeps existing clock times as entered. Calendar exports remain floating local times, so check your calendar's timezone handling. <!-- coderabbit-ai-generated:v1 -->
+
+## Live inventory and price watches
+
+Sign in and open **Live inventory & price watches**. Choose a connected source, enter your dates and travelers, then use **Search live prices** or save a watch with a target and check frequency. Quotes are shown in the requested currency with the source and check time. Confirm the final price and availability with the supplier. The itinerary, bookings, budget estimates, and AI answers are separate from this feature.
+
+Watches are private to your account across trips. The server checks them every 1, 6, or 24 hours, starting on its next pass. It stores an in-app alert when a matching total first meets your target or goes above your target and later meets it again. Empty results and provider errors do not rearm an alert. You can check a watch manually, pause it, or remove it and its alerts. Watches stop after their travel date (UTC); the latest 50 alerts are retained per account. No browser tab needs to stay open, and no email or push notification is sent.
+
+### Configure live suppliers
+
+Run one always-on Node process with a persistent disk. Keep the watch store outside the public directory; it defaults to `~/.travelpilot/inventory` and can be set with `TRAVELPILOT_INVENTORY_DIR`. Back up this directory along with your account store. Run only one inventory worker per directory. The scheduler runs within `npm start`; no separate cron job is needed. Feed credentials belong in server configuration, never in a browser or trip backup.
+
+- **Flights:** Set `TRAVELPILOT_DUFFEL_TOKEN` to a live [Duffel API](https://duffel.com/docs/api/offer-requests/create-offer-request) access token. Set `TRAVELPILOT_DUFFEL_CURRENCY` to the currency your Duffel account quotes in (default `USD`). The integration searches economy fares for adults by IATA airport codes, one way or round trip. The total includes taxes and excludes optional extras. Test mode offers are rejected. Your supplier agreement and charges apply.
+- **Hotels, transfers, activities, visa services, or an alternative flight supplier:** Set `TRAVELPILOT_<CATEGORY>_FEED_URL` to a trusted HTTPS endpoint that implements the contract below. Supported category names in configuration are `FLIGHT`, `HOTEL`, `TRANSFER`, `ACTIVITY`, and `VISA`. Set `TRAVELPILOT_<CATEGORY>_FEED_NAME` for the source displayed in the app and `TRAVELPILOT_<CATEGORY>_FEED_TOKEN` if the endpoint requires bearer authorization. A configured flight endpoint takes precedence over Duffel. When a supplier uses a different API, run a small adapter to map these fields to the supplier and normalize its live response.
+
+### Feed contract
+
+TravelPilot sends a JSON `POST` with `category` (lowercase), `destination`, `start` (YYYY-MM-DD), `party` (1–9), and `currency` (three-letter code), plus the fields below. Only the search criteria go to the feed. Fields such as pickup and dropoff are shared with the travel supplier; avoid entering personal details.
+
+| Category | Additional search criteria | Total price covers |
+| --- | --- | --- |
+| Flight | `origin` and `destination` are IATA codes; `end` is optional | All adults for the full itinerary, including taxes |
+| Hotel | `end` is the check-out date | One room for all guests and nights, including mandatory fees |
+| Transfer | `origin` is pickup, `destination` is dropoff, `pickupTime` is local HH:MM | One transfer for all passengers, including mandatory fees |
+| Activity | Optional `detail` is an activity name or keyword | All participants, including mandatory fees |
+| Visa | `nationality` and `destination` are country codes (two letters); `start` is planned arrival | All applicants, including mandatory service fees; quote data only |
+
+Example successful response from a supplier adapter:
+
+```json
+{
+  "observedAt": "2027-01-02T14:00:00Z",
+  "offers": [
+    {
+      "title": "Central Station Hotel",
+      "amount": 315.50,
+      "currency": "USD",
+      "detail": "Three nights · double room",
+      "expiresAt": "2027-01-02T14:10:00Z",
+      "url": "https://supplier.example/reservation"
+    }
+  ]
+}
+```
+
+Set `observedAt` to the actual quote time in UTC. TravelPilot rejects results older than 15 minutes; a connector should query current inventory on each request. Each offer requires `title`, a nonnegative numeric `amount` with up to three decimal places, and `currency`; `detail`, `expiresAt` (UTC), and `url` (HTTPS) are optional. Return only currently bookable offers that match the full search and use the same pricing basis over time. Send an empty `offers` array for a successful lookup with no availability; use an HTTP error for provider failures. TravelPilot filters by currency without converting rates and discards expired offers. Visa listings show service pricing only; verify entry eligibility and official requirements separately.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:1344cfabbf4a1298425e15f13840841528ee7ba5d5518223f8ce06f7057bcbca -->
 
