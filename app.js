@@ -32,9 +32,11 @@ lastGoodTrip=structuredClone(trip);lastGoodWorkspace=workspace?structuredClone(w
 let selectedDay=0, renderedDay=null, messages=[], assistantPromptsOpen=true, pendingImport=null, importSequence=0, latestRebuildReport=null, undoActivities=null, undoRemoval=null;
 const NAV_ITEMS=[['overview','Overview','grid'],['itinerary','Your itinerary','calendar'],['travel-plans','Your travel plans','map'],['money-spending','Money & spending','wallet'],['get-ready','Get ready','check'],['live-inventory','Live prices','alert'],['pilot-ops','Team tools','check'],['travel-toolkit','Travel toolkit','spark']];
 let bookingDayFilter='all', expenseDayFilter='all';
-let sidebarOpen=false, sidebarCollapsed=false, activeNav=(typeof window!=='undefined' && NAV_ITEMS.some(([id])=>`#${id}`===window.location?.hash))?window.location.hash.slice(1):'overview';
+let sidebarOpen=false, sidebarCollapsed=false, pendingNavTarget=null, activeNav=(typeof window!=='undefined' && NAV_ITEMS.some(([id])=>`#${id}`===window.location?.hash))?window.location.hash.slice(1):'overview';
 function setActiveNav(id) {
   if(!NAV_ITEMS.some(([value])=>value===id))return;
+  if(pendingNavTarget===id)return;
+  if(pendingNavTarget)pendingNavTarget=null;
   activeNav=id;
   for(const link of document.querySelectorAll?.('[data-nav]') || []) {
     const selected=link.dataset.nav===id;link.classList.toggle('active',selected);
@@ -60,6 +62,13 @@ function setSidebarCollapsed(collapsed,{restoreFocus=false}={}) {
 }
 function updateNavFromScroll() {
   if(typeof window==='undefined')return;
+  if(pendingNavTarget) {
+    const top=$(`#${pendingNavTarget}`)?.getBoundingClientRect?.().top;
+    if(top!==undefined && top>=-120 && top<=160) {
+      const target=pendingNavTarget;pendingNavTarget=null;setActiveNav(target);
+    }
+    return;
+  }
   if(window.scrollY<100){setActiveNav('overview');return;}
   let best='overview',bestTop=-Infinity;
   for(const [id] of NAV_ITEMS.slice(1)) {
@@ -73,6 +82,9 @@ if(typeof window!=='undefined' && typeof window.addEventListener==='function') {
   let scheduled=false;
   window.addEventListener('scroll',()=>{if(scheduled)return;scheduled=true;window.requestAnimationFrame(()=>{scheduled=false;updateNavFromScroll();});},{passive:true});
   window.addEventListener('hashchange',()=>setActiveNav(window.location.hash.slice(1)));
+  window.addEventListener('scrollend',()=>{if(!pendingNavTarget)return;const target=pendingNavTarget;pendingNavTarget=null;setActiveNav(target);});
+  window.addEventListener('wheel',()=>{pendingNavTarget=null;},{passive:true});
+  window.addEventListener('touchstart',()=>{pendingNavTarget=null;},{passive:true});
   window.addEventListener('resize',()=>{if(sidebarOpen && window.innerWidth>600)setSidebarOpen(false);});
 }
 document.addEventListener('click',e=>{
@@ -81,6 +93,12 @@ document.addEventListener('click',e=>{
   e.preventDefault();
   setSidebarCollapsed(!sidebarCollapsed,{restoreFocus:true});
 });
+document.addEventListener('click',e=>{
+  const nav=e.target.closest?.('[data-nav]');
+  if(!nav)return;
+  pendingNavTarget=nav.dataset.nav;
+  updateNavFromScroll();
+},true);
 
 let aiAccessCode='', profileApiKey='', profileProvider='openai', profileModel='', profileKeyFromAccount=false, aiUseProfile=false, pendingAnswer=null, pendingPlan=null, pendingProposal=null;
 const PROFILE_KEY='travelpilot-profile-v1', PROFILE_INTERESTS=['Culture','Food & drink','Sightseeing','Experience'];
