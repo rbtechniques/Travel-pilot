@@ -734,3 +734,44 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
   .landing-feature-grid article{min-height:150px}
   .landing-footer{padding:18px 16px}
 }
+
+/* Midnight landing treatment to match the trip workspace */
+.landing-shell{background:#0a0a0a;color:#f2f2f2}
+.landing-header{background:rgba(13,13,13,.96);border-bottom:1px solid #ffffff12}
+.landing-brand{color:#f4f4f4}
+.landing-brand>span:last-child>span{color:#a9a9a9}
+.landing-brand-mark{background:#e7e7e7;color:#202020;box-shadow:0 0 24px #dadada44}
+.landing-nav button{color:#d7d7d7}
+.landing-account{border-color:#ffffff24!important;background:#ffffff08!important;color:#f1f1f1!important}
+.landing-kicker,.landing-section-heading p{color:#b9b9b9}
+.landing-copy h1{color:#f6f6f6;text-shadow:none}
+.landing-copy h1 span{color:#b0b0b0}
+.landing-intro{color:#aaa}
+.trip-route-form{background:rgba(255,255,255,.055);border-color:#ffffff14;box-shadow:0 20px 55px #00000055;backdrop-filter:blur(20px)}
+.route-fields label,.route-details label{color:#b2b2b2}
+.route-field{background:#ffffff08;border-color:#ffffff18;color:#d4d4d4}
+.route-field input{color:#f4f4f4}
+.route-field input::placeholder{color:#7f7f7f}
+.route-field:focus-within{border-color:#dddddd;box-shadow:0 0 0 3px #ffffff10}
+.route-switch{background:#ffffff08;border-color:#ffffff18;color:#c4c4c4}
+.route-details input{background:#ffffff08;border-color:#ffffff18;color:#f2f2f2;color-scheme:dark}
+.landing-create{background:#e7e7e7;color:#1f1f1f}
+.landing-create:hover{background:#f5f5f5}
+.landing-form-error{color:#d0a49a}
+.landing-features{border-top-color:#ffffff12}
+.landing-section-heading h2{color:#f4f4f4}
+.landing-feature-grid{border-top-color:#ffffff12;border-left-color:#ffffff12}
+.landing-feature-grid article{background:#ffffff04;border-right-color:#ffffff12;border-bottom-color:#ffffff12}
+.landing-feature-grid article>span{background:#e5e5e513;color:#dfdfdf}
+.landing-feature-grid h3{color:#ededed}
+.landing-feature-grid p{color:#aaa}
+.landing-footer{border-top-color:#ffffff12;color:#969696}
+.landing-footer span{color:#ededed}
+.landing-location-results{position:absolute;z-index:20;width:calc(100% - 24px);left:12px;top:82px;display:grid;max-height:230px;overflow-y:auto;background:#151515;border:1px solid #ffffff1f;border-radius:10px;padding:5px;box-shadow:0 16px 35px #00000070}
+.landing-location-results[hidden]{display:none}
+.landing-location-results button{border:0;background:transparent;color:#ededed;text-align:left;border-radius:7px;padding:10px 11px;font-size:13px}
+.landing-location-results button:hover,.landing-location-results button:focus-visible{background:#ffffff10}
+.route-fields label{position:relative}
+@media(max-width:600px){
+  .landing-location-results{position:relative;left:auto;top:auto;width:100%;margin-top:-2px}
+}
