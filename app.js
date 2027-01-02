@@ -669,9 +669,9 @@ function manageTrips({focusTripId=null}={}) {
   bindTripManagementEvents();
   const trips=tripList();
   const selectedCount=trips.filter(entry=>selectedTripIds.has(entry.id)).length;
-  const rows=trips.map(entry=>`<div class="trip-list-item"><div><strong>${escape(entry.trip.destination || 'Untitled trip')}</strong><small>${escape(entry.trip.start)} – ${escape(entry.trip.end)}${entry.active?' · Current':''}</small></div>${tripSelectionMode?`<input class="trip-selection-checkbox" type="checkbox" data-trip-multi-select="${escape(entry.id)}" aria-label="Select ${escape(entry.trip.destination || 'trip')}" ${selectedTripIds.has(entry.id)?'checked':''}>`:entry.active?'<span class="trip-current">Current</span>':`<button class="button button-outline" data-trip-select="${escape(entry.id)}">Open</button>`}${!tripSelectionMode&&trips.length>1?`<button class="trip-delete" data-trip-delete="${escape(entry.id)}" aria-label="Delete ${escape(entry.trip.destination || 'trip')}">${icon('close',15)}</button>`:''}</div>`).join('');
+  const rows=trips.map(entry=>`<div class="trip-list-item"><div><strong>${escape(entry.trip.destination || 'Untitled trip')}</strong><small>${escape(entry.trip.start)} – ${escape(entry.trip.end)}${entry.active?' · Current':''}</small></div>${tripSelectionMode?`<input class="trip-selection-checkbox" type="checkbox" data-trip-multi-select="${escape(entry.id)}" aria-label="Select ${escape(entry.trip.destination || 'trip')}" ${selectedTripIds.has(entry.id)?'checked':''}>`:entry.active?'<span class="trip-current">Current</span>':`<button class="button button-outline" data-trip-select="${escape(entry.id)}">Open</button>`}${!tripSelectionMode?`<button class="trip-delete" type="button" data-trip-delete="${escape(entry.id)}" aria-label="Delete ${escape(entry.trip.destination || 'trip')}" title="Delete trip">${icon('close',15)}</button>`:''}</div>`).join('');
   const actions=tripSelectionMode
-    ? `<div class="modal-actions trip-selection-actions"><button class="button button-outline" data-action="cancel-trip-selection">Cancel</button><button class="button button-outline" disabled title="Summary is not available yet">Summary</button><button class="button button-primary" data-action="delete-selected-trips" ${selectedCount===0||selectedCount===trips.length?'disabled':''}>Delete trips${selectedCount?` (${selectedCount})`:''}</button></div>${selectedCount===trips.length?'<p class="form-error">Keep at least one trip on this device.</p>':''}`
+    ? `<div class="modal-actions trip-selection-actions"><button class="button button-outline" data-action="cancel-trip-selection">Cancel</button><button class="button button-outline" disabled title="Summary is not available yet">Summary</button><button class="button button-primary" data-action="delete-selected-trips" ${selectedCount===0?'disabled':''}>Delete trips${selectedCount?` (${selectedCount})`:''}</button></div>`
     : `<div class="modal-actions"><button class="button button-outline" data-action="close-modal">Close</button><button class="button button-outline trip-select-action" data-action="start-trip-selection" ${trips.length<2?'disabled title="Add another trip to select multiple trips"':''}>${icon('edit',15)} Select multiple trips</button><button class="button button-primary" data-action="new-trip" ${trips.length>=TRIP_LIMIT?'disabled':''}>${icon('plus',16)} New trip</button></div>${trips.length>=TRIP_LIMIT?`<p class="form-error">This device can store up to ${TRIP_LIMIT} trips.</p>`:''}`;
   modal(tripSelectionMode?'Select multiple trips':'My trips', `<p class="modal-subtitle">Trips are stored on this device. Export a backup from each trip to move it elsewhere.</p><div class="trip-list">${rows}</div>${actions}`,{focus:!focusTripId});
   if(focusTripId) [...(document.querySelectorAll?.('[data-trip-multi-select]') || [])].find(input=>input.dataset.tripMultiSelect===focusTripId)?.focus();
@@ -696,32 +696,55 @@ function switchTrip(id) {
   const nextWorkspace={...workspace,activeId:entry.id,others:[...workspace.others.filter(item=>item.id!==id),{id:workspace.activeId,trip:structuredClone(trip)}]};
   persistTrip(normalizeTrip(structuredClone(entry.trip)),nextWorkspace);hasTrip=true;resetTripSession();$('#modal-root').innerHTML='';render();
 }
+let tripDeleteToastTimer=null;
+function showTripDeleteToast(message) {
+  if(typeof document==='undefined' || !document.createElement)return;
+  document.querySelector('#trip-delete-toast')?.remove();
+  if(tripDeleteToastTimer)clearTimeout(tripDeleteToastTimer);
+  const toast=document.createElement('div');
+  toast.id='trip-delete-toast';
+  toast.className='trip-delete-toast';
+  toast.setAttribute('role','status');
+  toast.setAttribute('aria-live','polite');
+  toast.innerHTML=`<div class="trip-delete-toast-row"><span>${icon('check',18)}</span><div><strong>${escape(message)}</strong><small>Trip deleted</small></div><button type="button" aria-label="Dismiss notification">${icon('close',16)}</button></div><div class="trip-delete-toast-progress"><span></span></div>`;
+  toast.querySelector('button')?.addEventListener('click',()=>toast.remove());
+  (document.body || document.querySelector('body'))?.append(toast);
+  tripDeleteToastTimer=setTimeout(()=>toast.remove(),5000);
+}
 function confirmTripDelete(id) {
   const entry=tripList().find(item=>item.id===id);if(!entry)return;
   modal('Delete trip?', `<p class="modal-subtitle">Delete ${escape(entry.trip.destination || 'this trip')} and its saved itinerary, bookings, and expenses from this device? Export a backup first if you want a copy.</p><div class="modal-actions"><button class="button button-outline" data-action="manage-trips">Cancel</button><button class="button button-primary" data-confirm-trip-delete="${escape(id)}">Delete trip</button></div>`);
 }
 function deleteTrip(id) {
+  const entry=tripList().find(item=>item.id===id);
+  const destination=entry?.trip.destination || 'Trip';
   if(tripList().length===1){
     if(typeof localStorage.removeItem==='function')localStorage.removeItem(TRIP_STORAGE_KEY);
     else localStorage.setItem(TRIP_STORAGE_KEY,null);
     savedRaw=null;workspace=null;trip=structuredClone(defaultTrip);trip.activities=buildItinerary(trip);hasTrip=false;lastGoodTrip=structuredClone(trip);lastGoodWorkspace=null;
-    resetTripSession();$('#modal-root').innerHTML='';render();return;
+    resetTripSession();$('#modal-root').innerHTML='';render();showTripDeleteToast(destination);return;
   }
   if(!workspace || tripList().length<2)return;
-  if(id===workspace.activeId){const entry=workspace.others[0];const nextWorkspace={...workspace,activeId:entry.id,others:workspace.others.slice(1)};persistTrip(normalizeTrip(structuredClone(entry.trip)),nextWorkspace);resetTripSession();$('#modal-root').innerHTML='';render();return;}
+  if(id===workspace.activeId){const next=workspace.others[0];const nextWorkspace={...workspace,activeId:next.id,others:workspace.others.slice(1)};persistTrip(normalizeTrip(structuredClone(next.trip)),nextWorkspace);resetTripSession();$('#modal-root').innerHTML='';render();showTripDeleteToast(destination);return;}
   if(!workspace.others.some(item=>item.id===id))return;
-  persistTrip(trip,{...workspace,others:workspace.others.filter(item=>item.id!==id)});manageTrips();
+  persistTrip(trip,{...workspace,others:workspace.others.filter(item=>item.id!==id)});manageTrips();showTripDeleteToast(destination);
 }
 function confirmSelectedTripDelete() {
   const count=tripList().filter(entry=>selectedTripIds.has(entry.id)).length;
-  if(!workspace || count===0 || count>=tripList().length)return;
+  if(!workspace || count===0)return;
   modal('Delete selected trips?', `<p class="modal-subtitle">Delete ${count} selected trip${count===1?'':'s'} and all saved itineraries, bookings, and expenses from this device? This cannot be undone. Export backups first if you want to keep copies.</p><div class="modal-actions"><button class="button button-outline" data-action="cancel-selected-trip-delete">Cancel</button><button class="button button-primary" data-confirm-selected-trip-delete>Delete trips</button></div>`);
 }
 function deleteSelectedTrips() {
   const trips=tripList(), selected=new Set(trips.filter(entry=>selectedTripIds.has(entry.id)).map(entry=>entry.id));
   const remaining=trips.filter(entry=>!selected.has(entry.id));
-  if(!workspace || !selected.size || !remaining.length)return;
+  if(!workspace || !selected.size)return;
   selectedTripIds.clear();tripSelectionMode=false;
+  if(!remaining.length){
+    if(typeof localStorage.removeItem==='function')localStorage.removeItem(TRIP_STORAGE_KEY);
+    else localStorage.setItem(TRIP_STORAGE_KEY,null);
+    savedRaw=null;workspace=null;trip=structuredClone(defaultTrip);trip.activities=buildItinerary(trip);hasTrip=false;lastGoodTrip=structuredClone(trip);lastGoodWorkspace=null;
+    resetTripSession();$('#modal-root').innerHTML='';modalOpener=null;modalOpenerIdentity=null;render();showTripDeleteToast(selected.size===1?'Trip deleted':`${selected.size} trips deleted`);return;
+  }
   const current=remaining.find(entry=>entry.active);
   if(current) {
     persistTrip(trip,{...workspace,others:workspace.others.filter(entry=>!selected.has(entry.id))});

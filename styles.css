@@ -775,3 +775,15 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
 @media(max-width:600px){
   .landing-location-results{position:relative;left:auto;top:auto;width:100%;margin-top:-2px}
 }
+.trip-delete-toast{position:fixed;z-index:100;top:18px;right:18px;width:min(360px,calc(100vw - 36px));overflow:hidden;border:1px solid #dbe7ce38;border-radius:12px;background:#263e34;color:#fff9ed;box-shadow:0 18px 45px #07130fb3}
+.trip-delete-toast-row{display:flex;align-items:center;gap:10px;padding:13px 13px 11px}
+.trip-delete-toast-row>span{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#e9b96e;color:#20362c;flex:none}
+.trip-delete-toast-row>div{min-width:0;flex:1}
+.trip-delete-toast-row strong,.trip-delete-toast-row small{display:block}
+.trip-delete-toast-row strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trip-delete-toast-row small{font-size:11px;color:#bed0b8;margin-top:3px}
+.trip-delete-toast-row button{width:32px;height:32px;border:0;border-radius:50%;display:grid;place-items:center;background:transparent;color:#dce7d6}
+.trip-delete-toast-row button:hover{background:#ffffff12}
+.trip-delete-toast-progress{height:3px;background:#ffffff16}
+.trip-delete-toast-progress span{display:block;width:100%;height:100%;background:#e9b96e;transform-origin:left;animation:trip-toast-countdown 5s linear forwards}
+@keyframes trip-toast-countdown{from{transform:scaleX(1)}to{transform:scaleX(0)}}
