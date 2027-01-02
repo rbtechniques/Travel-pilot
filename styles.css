@@ -86,3 +86,83 @@ body:before{content:'';position:fixed;inset:0;background:linear-gradient(115deg,
 /* Travel alerts and practical tools */
 .alert-center,.tool-card{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:21px;box-shadow:0 12px 32px rgba(0,0,0,.12)}
 .alert-center{margin:0 0 38px}.alert-center h2{font:800 20px/1.25 Manrope,sans-serif;margin:6px 0;color:#f1f5f2}.alert-center p,.tool-card p{font-size:11px;line-height:1.5;color:#aebbb3}.alert-center ul{margin:12px 0;padding-left:20px;color:#f1d5ad;font-size:12px;line-height:1.7}.alert-center a{color:#c5f3cf;font-size:11px}.alert-center .alert-change{color:#ffe0a6}.tool-card .tool-value{font:700 20px/1.3 Manrope,sans-serif;color:#e4f7e8;margin:18px 0 6px}.tool-form{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin-top:14px}.tool-form label{display:grid;gap:6px;flex:1 1 110px;font-size:11px;color:#c9d9cd}.tool-form input{width:100%;min-width:0;border:1px solid #ffffff25;border-radius:7px;background:#080d0d99;color:#f5f8f5;padding:9px;font-size:12px}.tool-form .button{height:36px}.tool-form output{flex-basis:100%;color:#d6f9dd;font-size:12px;min-height:1em}
+
+/* Readable controls and consistent interaction across the dashboard */
+.skip-link{position:fixed;top:10px;left:10px;z-index:100;transform:translateY(-160%);padding:12px 16px;border-radius:9px;background:#d6f9dd;color:#122319;font-weight:700;text-decoration:none}
+.skip-link:focus{transform:translateY(0)}
+:where(button,a,input,select,textarea,summary):focus-visible{outline:3px solid #c5f3cf;outline-offset:3px}
+button:disabled{cursor:not-allowed;opacity:.6}
+.button{min-height:42px;height:auto;padding:10px 15px;line-height:1.25}
+.button-outline:hover,.file-option:hover,.weather-results button:hover{border-color:#bcecc880;background:#ffffff16}
+.section-title p,.page-heading p,.day-heading p,.dashboard-group-heading p{font-size:13px;line-height:1.5;color:#bdc9c1}
+.card-heading h3,.assistant-heading h3{font-size:16px}
+.booking-intro,.booking-meta,.booking-reference,.booking-notes,.booking-link,.weather-note,.weather-source,.weather-range,.packing-subtitle,.expense-note,.expense-empty,.tool-card p,.alert-center p,.modal-subtitle,.timezone-help{font-size:13px;line-height:1.6;color:#bdcbc1}
+.form-grid label,.form-grid legend,.tool-form label{font-size:13px;line-height:1.4}
+.form-grid input:not([type=checkbox]),.form-grid select,.form-grid textarea,.tool-form input,.weather-search input,.chat-form input,.packing-form input{font-size:16px;min-height:44px}
+.form-grid input:not([type=checkbox]),.form-grid select{height:44px}
+.form-grid textarea{line-height:1.5}
+.modal-backdrop{z-index:50;overscroll-behavior:contain}
+.modal{max-height:min(90vh,900px);max-height:min(90dvh,900px);padding:28px}
+.modal-heading{gap:16px}.modal-heading h2{line-height:1.3}
+.icon-button,.activity-menu,.packing-item button,.expense-item button,.booking-line button,.weather-location button{min-width:40px;min-height:40px;display:inline-grid;place-items:center}
+.activity-card{align-items:flex-start}.activity-info p{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.55;font-size:12px}.activity-info h4,.booking-line strong{overflow-wrap:anywhere}
+.activity-meta,.backup,.travel-time,.route-note{font-size:12px;line-height:1.5}.activity-meta,.backup{flex-wrap:wrap}.backup button{font-size:12px;min-height:36px}.backup button:first-of-type{margin-left:auto}
+.day-tabs{scrollbar-width:thin;scrollbar-color:#a7c9b0 #ffffff12;scroll-snap-type:x proximity;padding-bottom:10px}.day-tab{scroll-snap-align:start;min-height:62px}.day-tab strong{font-size:12px}
+.day-tab.selected{box-shadow:inset 0 -3px #c5f3cf}.day-heading{gap:12px}
+.dashboard-group,.itinerary-section,#weather-panel,#bookings{scroll-margin-top:20px}
+.metrics{overflow:hidden}.metric strong{white-space:normal;overflow-wrap:anywhere}
+.hero-content{min-width:0}.hero h2{overflow-wrap:anywhere}.hero-meta{flex-wrap:wrap;line-height:1.4}
+@media(max-width:600px){
+  .page-heading{display:block}.heading-actions{display:flex;flex-wrap:wrap;margin-top:18px}
+  .page-heading .heading-actions .button{width:auto;min-width:0;flex:1 1 auto;padding:10px 12px;font-size:12px}
+  .hero{height:auto;min-height:220px}.hero-content{padding:28px 22px 38px}.hero h2{font-size:27px}.hero-meta{gap:8px 14px;font-size:12px}
+  .section-title{display:block}.itinerary-actions{max-width:none;justify-content:flex-start;margin-top:16px}.itinerary-actions .button{height:auto;min-height:42px;font-size:12px;padding:10px 12px}
+  .day-heading{align-items:flex-start;flex-wrap:wrap}.day-stats{max-width:none}
+  .form-grid{grid-template-columns:minmax(0,1fr)}.wide{grid-column:auto}
+  .modal-backdrop{padding:12px}.modal{padding:20px}.modal-actions .button{flex:1 1 auto}
+  .activity-card img{width:68px;height:80px}.activity-info h4{font-size:13px}.activity-info p{font-size:12px}.activity-meta{font-size:11px}
+  .backup button:first-of-type{margin-left:0}
+}
+@media(prefers-reduced-motion:reduce){.skip-link{transition:none}}
+
+/* Clearer progress and feedback for everyday trip tasks */
+.packing-progress{display:block;width:100%;height:7px;margin:0 0 14px;border:0;border-radius:999px;overflow:hidden;accent-color:#bdeec8;background:#ffffff18}
+.packing-progress::-webkit-progress-bar{background:#ffffff18;border-radius:999px}
+.packing-progress::-webkit-progress-value{background:#bdeec8;border-radius:999px}
+.packing-progress::-moz-progress-bar{background:#bdeec8;border-radius:999px}
+.weather-search-status:not(:empty){margin:9px 0;color:#d6f9dd;font-size:13px;line-height:1.5}
+.weather-search-status:empty{display:none}
+.weather-results button{min-height:44px;font-size:13px;padding:10px 12px}
+.packing-item label{min-height:44px}.packing-item input{width:18px;height:18px;accent-color:#bdeec8}
+
+/* Itinerary navigation and budget context */
+.day-navigation{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;color:#d4e4d8;font-size:13px;font-weight:700}
+.day-navigation>div{display:flex;gap:8px}.day-navigation .button{min-height:38px;padding:8px 12px;font-size:12px}
+.budget-unknown{margin:12px 0 0;color:#f2d5ad;font-size:12px;line-height:1.5}.budget-unknown a{color:#e0fbe5;text-decoration:underline}
+#delay-preview:not(:empty){font-size:13px;line-height:1.5;color:#d6e5d9}
+@media(max-width:420px){.day-navigation{align-items:flex-start;flex-wrap:wrap}.day-navigation>div{flex-wrap:wrap}}
+
+/* Feedback for changes to bookings and expenses */
+.removal-notice{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0;padding:10px 12px;border:1px solid #bcefc344;border-radius:9px;background:#bcefc314;color:#e1f7e5;font-size:12px;line-height:1.5}
+.removal-notice .button{min-height:36px;padding:7px 12px}
+#split-participants:disabled{opacity:.55}
+#split-help{margin:0}
+
+.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* Immediate guidance while planning */
+.form-hint{display:block;color:#b7d6c0;font-size:12px;line-height:1.5}
+.packing-feedback:not(:empty){margin:8px 0 0;color:#ffc3b6;font-size:12px;line-height:1.5}
+
+/* Assistant controls */
+.prompt-toggle{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 0;border:0;background:none;color:#e1f5e5;text-align:left;font-size:12px;font-weight:700}
+.prompt-toggle span{color:#b9d6c0;font-weight:500}.suggestions[hidden]{display:none}.assistant-controls{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;color:#b7cbbd;font-size:11px;line-height:1.4}.assistant-controls button{min-height:36px;padding:6px 9px;border:1px solid #ffffff30;border-radius:7px;background:#ffffff08;color:#d6f9dd;font-size:12px;font-weight:700}.assistant-controls button:hover{background:#ffffff18}
+
+/* Actions keep alerts connected to the affected plans. */
+.alert-center .alert-list{display:grid;gap:8px;list-style:none;margin:14px 0;padding:0}
+.alert-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid #f1d5ad2b;border-radius:9px;background:#e8b8740b;color:#f1d5ad;font-size:12px;line-height:1.5}
+.alert-list li span{flex:1 1 180px;overflow-wrap:anywhere}.alert-list button{min-height:38px;padding:7px 11px;border:1px solid #c5f3cf55;border-radius:7px;background:#c5f3cf12;color:#dcfbe2;font-size:12px;font-weight:700}.alert-list button:hover{background:#c5f3cf24}
+
+/* Day filters for long lists */
+.record-filter{display:flex;align-items:end;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:14px 0 8px;color:#bdcbc1;font-size:12px;line-height:1.4}
+.record-filter label{display:grid;gap:6px;flex:1 1 170px;font-weight:700}.record-filter select{width:100%;min-height:42px;padding:9px 10px;border:1px solid #ffffff30;border-radius:8px;background:#15201b;color:#f1f8f2;font:inherit}.record-filter span{padding-bottom:9px;white-space:nowrap}.record-subtotal{margin:8px 0;color:#c8ded0;font-size:12px}.record-subtotal strong{color:#ecf8ee}
