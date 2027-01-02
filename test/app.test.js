@@ -547,7 +547,7 @@ test('sidebar navigation tracks sections and mobile menu can be opened and close
   const sidebar={classList:classes(),querySelector:selector=>selector==='.sidebar-collapse-toggle'?collapseToggle:null},toggle={attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;}},close={focus(){this.focused=true;}},backdrop={hidden:true},main={inert:false};
   const ids=['overview','itinerary','travel-plans','money-spending','get-ready','travel-toolkit'];
   const links=ids.map(id=>({dataset:{nav:id},classList:classes(),attributes:{},setAttribute(name,value){this.attributes[name]=value;},removeAttribute(name){delete this.attributes[name];}}));
-  const rects={itinerary:-350,'travel-plans':60,'money-spending':500,'get-ready':900,'travel-toolkit':1300};
+  const rects={itinerary:-350,'travel-plans':500,'money-spending':500,'get-ready':900,'travel-toolkit':1300};
   globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
   globalThis.document={querySelector:selector=>({'#app':app,'#modal-root':modal,'#primary-sidebar':sidebar,'#sidebar-toggle':toggle,'#sidebar-close':close,'#sidebar-backdrop':backdrop,'#overview':main}[selector] || (Object.hasOwn(rects,selector.slice(1))?{getBoundingClientRect:()=>({top:rects[selector.slice(1)]})}:null)),querySelectorAll:()=>links,addEventListener:(type,handler)=>{handlers[type]=handler;if(type==='click')clickHandlers.push(handler);}};
   globalThis.window={location:{hash:''},innerWidth:400,scrollY:500,addEventListener:(type,handler)=>{events[type]=handler;},requestAnimationFrame:callback=>callback()};
@@ -555,7 +555,7 @@ test('sidebar navigation tracks sections and mobile menu can be opened and close
   await import('../app.js?sidebar-navigation');
   assert.match(app.innerHTML,/data-nav="overview"[^>]*aria-current="location"/);
   assert.doesNotMatch(app.innerHTML,/data-nav="(?:bookings|packing|weather-panel)"/);
-  const click=(selector,dataset)=>handlers.click({target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}});
+  const click=(selector,dataset)=>{const event={target:{closest:query=>query===selector?{dataset}:null,classList:{contains:()=>false}}};clickHandlers[1](event);handlers.click(event);};
   window.innerWidth=1200;
   const collapseClick={target:{closest:selector=>selector==='[data-action="toggle-sidebar-collapse"]'?{}:null},preventDefault(){}};
   clickHandlers[0](collapseClick);
@@ -570,10 +570,15 @@ test('sidebar navigation tracks sections and mobile menu can be opened and close
   window.innerWidth=400;
   click('[data-action]',{action:'toggle-sidebar'});
   assert.equal(toggle.attributes['aria-expanded'],'true');assert.equal(backdrop.hidden,false);assert.equal(main.inert,true);assert.equal(close.focused,true);
+  window.scrollY=0;events.scroll();window.scrollY=500;
   click('[data-nav]',{nav:'travel-plans'});
-  assert.equal(toggle.attributes['aria-expanded'],'false');assert.equal(main.inert,false);assert.equal(toggle.focused,true);assert.equal(links[2].attributes['aria-current'],'location');
+  assert.equal(toggle.attributes['aria-expanded'],'false');assert.equal(main.inert,false);assert.equal(toggle.focused,true);
+  assert.equal(links[0].attributes['aria-current'],'location');assert.equal(links[2].attributes['aria-current'],undefined);
+  events.hashchange();
+  assert.equal(links[0].attributes['aria-current'],'location');
+  rects['travel-plans']=100;
   events.scroll();
-  assert.equal(links[2].attributes['aria-current'],'location');
+  assert.equal(links[2].attributes['aria-current'],'location');assert.equal(links[0].attributes['aria-current'],undefined);
   handlers.submit({target:{id:'packing-form',values:{item:'Passport'}},preventDefault(){}});
   assert.match(app.innerHTML,/data-nav="travel-plans"[^>]*aria-current="location"/);
   click('[data-action]',{action:'toggle-sidebar'});handlers.keydown({key:'Escape'});
