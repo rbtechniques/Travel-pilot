@@ -163,7 +163,19 @@ In the activity editor, **Find available times** suggests gaps between 09:00 and
 
 <!-- /coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:782c814d9501230086f5386a4e11234bff99f6f8eff652cec733d5005589cf81 -->
+
+## Travel alerts and toolkit
+
+Travel alerts show forecast advisories for trip dates, newly appearing advisories after a forecast refresh, and issues in saved bookings and schedules. Select a forecast location and refresh it to check weather; forecasts expire after 30 minutes and only cover the dates supplied by Open-Meteo. Changes are compared only while this page remains open. Booking status is entered manually, and live transport disruptions are not monitored.
+
+The travel toolkit includes a countdown and clock using the trip timezone, a currency calculator using a rate you provide, and an equal bill and tip splitter. Set the destination timezone in Edit trip. Currency rates are not live, and split amounts are rounded for display.
+
 ## Planning assumptions
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 The Lisbon itinerary uses a small built-in sample catalog. Other destinations get generic prompts to customize. Times, location groupings, travel durations, and prices are planning estimates; check opening hours, routes, prices, and availability before booking. Amounts are in USD, and unknown activity costs are excluded from totals.
 

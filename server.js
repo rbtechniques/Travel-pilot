@@ -9,7 +9,7 @@ const publicFiles = new Map([
   ['/','text/html; charset=utf-8'],
   ['/index.html','text/html; charset=utf-8'],
   ['/styles.css','text/css; charset=utf-8'],
-  ...['app.js','planner.js','portability.js','assistant-context.js','proposal.js','weather.js','workspace.js','group-expenses.js','hero-image.js'].map(name=>['/'+name,'text/javascript; charset=utf-8']),
+  ...['app.js','planner.js','portability.js','assistant-context.js','proposal.js','weather.js','workspace.js','group-expenses.js','hero-image.js','travel-tools.js'].map(name=>['/'+name,'text/javascript; charset=utf-8']),
 ]);
 const bodyLimit = 160 * 1024;
 
