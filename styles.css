@@ -480,3 +480,91 @@ body{background:#dbe4da}
 /* Text outside panels remains legible even over the darkest parts of a photo. */
 .page-heading p,.section-title p,.day-heading p,.dashboard-group-heading p,.time-column span,.backup,.travel-time,.route-note,footer{color:#1c382a}
 .backup button,.backup svg,.travel-time svg,.route-note svg,footer span,footer b{color:#173d29}
+
+/* Travel dashboard */
+:root{color-scheme:dark;background:#18201f;color:#edf2ef}
+body{background:#18201f;color:#edf2ef}
+.destination-backdrop{background:#252e2e}
+.destination-backdrop::after{background:rgba(17,24,25,.78)}
+.sidebar{width:300px;padding:12px 16px;background:rgba(8,20,16,.96);border-color:#ffffff0d}
+.sidebar-top{margin-bottom:38px}
+.sidebar .brand{font-size:24px;letter-spacing:-1px}
+.sidebar .brand-mark{width:45px;height:45px;border-radius:12px;background:#b8e8c8;color:#173c30;box-shadow:none}
+.sidebar .brand-dot{color:#b8e8c8}
+.sidebar .workspace{padding:13px;margin-bottom:36px;border-color:#829e8d38;background:#ffffff08;border-radius:15px}
+.sidebar .workspace-icon{width:45px;height:45px;background:#ffffff10;color:#b8d2c1}
+.sidebar .workspace b,.nav-label{color:#94aa9e;font-size:10px}
+.sidebar .workspace strong{font-size:14px}
+.sidebar nav{gap:6px}
+.sidebar .nav-link{height:52px;padding:0 16px;gap:16px;color:#a5b5ad;font-size:14px}
+.sidebar .nav-link.active{background:#b9e7c917;border-color:#b9e7c92e;color:#d1f4da}
+.sidebar .nav-link.active:before{display:block;background:#b9eecb;top:12px;bottom:12px;width:4px}
+.sidebar .nav-link.active svg{color:#b9eecb}
+.sidebar-assistant{border-color:#ffffff20;background:#ffffff08;padding:13px;border-radius:14px}
+.sidebar-assistant-icon{width:43px;height:43px;color:#b8e8c8;background:#b8e8c91a}
+.sidebar-assistant-copy strong{font-size:13px}.sidebar-assistant-copy small{font-size:12px;color:#a7b9af}
+.sidebar .profile{margin-top:16px}.sidebar .avatar,.top-avatar{background:#45635a;color:#dbf8e4}
+.sidebar .avatar{width:43px;height:43px}.sidebar .profile strong{font-size:13px}.sidebar .profile small{font-size:12px}
+.topbar{height:69px;padding:0 56px;background:rgba(23,29,30,.9);border-color:#ffffff10}
+.breadcrumbs,.top-actions{font-size:14px;color:#a4aeaa}.breadcrumbs strong{color:#e6ece9}.breadcrumbs span{color:#6e7d76}
+.saved-dot{background:#a6efbd;box-shadow:0 0 12px #a6efbd}.top-avatar{width:38px;height:38px}
+.page{max-width:none;padding:52px 48px 0 56px}
+.page-heading{gap:24px;margin-bottom:32px;align-items:flex-end}
+.welcome-panel{position:relative;min-width:0;padding:26px 32px 22px;border:1px solid #a6cbb244;border-radius:20px;background:rgba(35,47,45,.86);box-shadow:0 18px 45px #0003}
+.welcome-panel:before{content:'';position:absolute;left:12px;top:28px;bottom:28px;width:1px;background:#a8d8b5}
+.eyebrow{font-size:11px;letter-spacing:1.5px;color:#a3c6ae}.eyebrow span{color:#b9e8c7}
+.page-heading h1,.section-title h2,.dashboard-group-heading h2,.hero h2{font-family:'DM Sans',sans-serif;font-weight:700;letter-spacing:-.04em}
+.page-heading h1{font-size:clamp(30px,2.25vw,42px);line-height:1.2;color:#f5f7f5;margin:19px 0 10px}
+.page-heading h1 span{color:#a9b3af}
+.page-heading p,.section-title p,.day-heading p,.dashboard-group-heading p{color:#a9b7b0;font-size:14px}
+.heading-actions{display:flex;flex-wrap:wrap;gap:10px}
+.button{height:52px;padding:0 20px;border-radius:11px;font-size:14px}
+.button-primary{background:#c0edcd;border-color:#c0edcd;color:#142b20;box-shadow:none}
+.button-primary:hover{background:#d2f6dc;border-color:#d2f6dc}
+.button-outline,.sidebar-toggle{background:rgba(54,62,63,.82);border-color:#ffffff1c;color:#e4ebe7}
+.button-outline:hover,.sidebar-toggle:hover{background:#485452;border-color:#9db9a6;color:#fff}
+.account-button{height:34px;font-size:11px;padding:0 12px}
+.hero{height:350px;margin:0;border:1px solid #b5c5be70;border-radius:22px;background:#303a3a;box-shadow:none}
+.hero-image{opacity:.12;filter:grayscale(.5)}
+.hero::after{background:linear-gradient(90deg,rgba(38,50,48,.65),rgba(24,31,32,.76))}
+.hero-content{width:100%;padding:42px 48px;background:transparent;backdrop-filter:none}
+.hero-tag{border-color:#ffffff20;background:#111e1bbf;color:#e3efe7;font-size:11px;letter-spacing:1.1px;padding:9px 12px}
+.hero-tag span{color:#b9eecb}.hero h2{font-size:52px;color:#fff;margin:22px 0 20px}
+.hero-meta{flex-wrap:wrap;gap:14px 28px;font-size:14px;color:#e1e9e4}
+.hero-caption{right:40px;bottom:40px;color:#dbe7e0;font-size:11px}
+.hero-attribution{top:auto;right:auto;left:48px;bottom:14px}
+.hero-attribution:has(a:not([hidden])){background:transparent;padding:0}
+.metrics{margin:20px 0 52px;border:1px solid #ffffff1c;border-radius:17px;background:rgba(48,55,55,.92);box-shadow:none}
+.metric{padding:25px;gap:15px}.metric+.metric{border-color:#ffffff12}
+.metric-icon{width:49px;height:49px;background:#bde8ca13;color:#bde8ca;border:1px solid #ffffff0d;border-radius:12px}
+.metric small{color:#9ba9a2;font-size:10px;letter-spacing:.9px}.metric strong{color:#f1f5f2;font-size:20px}.metric em{font-size:13px;color:#adbab3}
+.content-grid{grid-template-columns:minmax(0,2.05fr) minmax(310px,1fr);gap:38px}
+.section-title{gap:16px}.section-title h2,.dashboard-group-heading h2{font-size:29px;color:#f3f6f3;margin:10px 0}.section-title h2 span{color:#a9d5b5}
+.itinerary-actions{display:flex;flex-wrap:wrap;gap:9px;justify-content:flex-end}
+.day-tab,.day-count,.day-cost,.suggestions button{background:rgba(42,49,49,.9);border-color:#ffffff1c;color:#e4ece6}
+.day-tab{padding:16px;border-radius:11px}.day-tab span{color:#a3b4aa}.day-tab.selected{background:#a9d7b42b;border-color:#a9d7b480;color:#f4faf5}.day-tab.selected span{color:#c1e7cc}
+.day-tab:hover,.suggestions button:hover{background:#46554b;border-color:#a9d7b4}
+.day-navigation,.day-heading h3,.time-column strong{color:#edf3ef}
+.day-heading p,.time-column span,.activity-meta,.travel-time,.backup,.activity-info p,.route-note,footer{color:#b2c0b8}
+.activity-card,.assistant-card,.budget-card,.details-card,.packing-card,.expense-card,.bookings-card,.weather-card,.alert-center,.tool-card,.empty-state{background:rgba(35,46,44,.94);border:1px solid #b1c9b32b;border-radius:16px;box-shadow:none;color:#e9f0eb}
+.activity-card:hover{background:#34443e;border-color:#a9d7b480}
+.activity-info h4,.activity-cost,.alert-center h2,.card-heading h3,.assistant-heading h3,.day-heading h3,.tool-card .tool-value,.budget-main strong,.budget-rows strong,.detail-row strong,.expense-summary strong,.booking-line strong,.record-subtotal strong,.empty-state strong{color:#f0f5f1}
+.category{color:#c0e5ca}.activity-menu,.icon-button,.text-button,.backup button,.backup svg,.travel-time svg,.route-note svg{color:#bce8c8}
+.assistant-card{padding:26px;background:rgba(31,46,41,.96)}
+.assistant-icon{width:50px;height:50px;border-radius:13px;background:#b7e8c8;color:#173b2b}
+.assistant-heading h3{font-size:17px}.assistant-heading p,.assistant-intro,.assistant-controls,.prompt-toggle span{color:#b2c2b8}.assistant-intro{font-size:14px}.assistant-intro span{color:#bce8c8}.prompt-toggle{color:#e7efe9}
+.chat-form,.packing-form,.tool-form input,.weather-search input,.record-filter select{background:#182622;border-color:#ffffff30;color:#edf4ee}
+.chat-form input,.packing-form input{background:transparent;color:#edf4ee}.chat-form button,.packing-form button{background:#bce9c9;color:#173b2b}
+.chat-message,.chat-message.user{background:#ffffff10;color:#e9f2eb}.chat-message small,.assistant-wait{color:#b6c7bb}
+.alert-center{margin:50px 0 0}.alert-center p,.tool-card p,.booking-intro,.booking-meta,.booking-reference,.booking-notes,.booking-link,.weather-note,.weather-source,.weather-range,.packing-subtitle,.expense-note,.expense-empty,.budget-main span,.budget-rows>div,.detail-row p,.detail-row small,.budget-status,.budget-unknown,.record-filter,.record-subtotal,.expense-summary span{color:#b4c3b9}
+.alert-center a,.weather-source a,.budget-unknown a,.stay-manage{color:#bce8c8}
+.expense-item,.packing-item,.weather-row,.tool-form label,.tool-form output{color:#e3ebe5}.expense-item small,.weather-location small,.weather-row small{color:#b4c3b9}
+.daily-breakdown,.rebuild-report,.removal-notice{background:#30463c;border-color:#a9d7b440;color:#e8f2eb}
+.daily-breakdown>span,.daily-breakdown strong,.daily-breakdown small,.rebuild-report span,.rebuild-report p,.rebuild-report summary{color:#d3e5d8}
+.empty-state{color:#b4c3b9}.booking-status{background:#bce8c822;color:#d0efda}
+.weather-search button,.weather-results button,.assistant-controls button{background:#30443a;border-color:#ffffff30;color:#e5f2e8}
+footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
+:where(button,a,input,select,textarea,summary):focus-visible{outline-color:#c0edcd}
+@media(max-width:1200px){.page{padding-left:32px;padding-right:32px}.topbar{padding:0 32px}.sidebar{width:244px}.metric{padding:18px 14px}.content-grid{gap:20px}.section-title{align-items:flex-start;flex-direction:column}.itinerary-actions{justify-content:flex-start}}
+@media(min-width:601px) and (max-width:900px){.sidebar{width:72px}.sidebar .brand-mark{width:40px;height:40px}.sidebar .workspace-icon{width:36px;height:36px}.content-grid{grid-template-columns:1fr}.metric:nth-child(3),.metric:nth-child(4){border-color:#ffffff12}.hero-caption{display:none}}
+@media(max-width:600px){.sidebar{width:min(300px,86vw);background:#0c1a15}.sidebar-assistant-copy,.sidebar-assistant>svg{display:block}.topbar{height:60px;padding:0 16px}.top-actions .account-button{height:34px;padding:0 8px;font-size:10px}.page{padding:25px 16px 0}.page-heading{display:block}.welcome-panel{padding:22px 23px}.page-heading h1{font-size:30px}.heading-actions{margin-top:16px}.page-heading .heading-actions .button{height:44px;font-size:12px;padding:0 12px}.hero{height:auto;min-height:280px}.hero-content{padding:32px 22px 42px}.hero h2{font-size:38px}.hero-meta{font-size:12px}.hero-attribution{left:22px}.metrics{margin-bottom:36px}.metric{padding:16px 12px}.metric-icon{width:36px;height:36px}.metric strong{font-size:15px}.metric em{font-size:11px}.metric small{font-size:9px}.content-grid{display:flex;flex-direction:column}.section-title h2{font-size:26px}.section-title .button{height:42px;font-size:11px}.assistant-card{padding:20px}.hero-caption{display:none}}
