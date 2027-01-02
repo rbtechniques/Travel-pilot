@@ -30,7 +30,7 @@ function normalizeTrip(value) { if(!Array.isArray(value.packing))value.packing=[
 normalizeTrip(trip);
 lastGoodTrip=structuredClone(trip);lastGoodWorkspace=workspace?structuredClone(workspace):null;
 let selectedDay=0, renderedDay=null, messages=[], assistantPromptsOpen=true, pendingImport=null, importSequence=0, latestRebuildReport=null, undoActivities=null, undoRemoval=null;
-const NAV_ITEMS=[['overview','Overview','grid'],['itinerary','Your itinerary','calendar'],['travel-plans','Your travel plans','map'],['money-spending','Money & spending','wallet'],['get-ready','Get ready','check'],['live-inventory','Live prices','alert'],['pilot-ops','Pilot operations','check'],['travel-toolkit','Travel toolkit','spark']];
+const NAV_ITEMS=[['overview','Overview','grid'],['itinerary','Your itinerary','calendar'],['travel-plans','Your travel plans','map'],['money-spending','Money & spending','wallet'],['get-ready','Get ready','check'],['live-inventory','Live prices','alert'],['pilot-ops','Team tools','check'],['travel-toolkit','Travel toolkit','spark']];
 let bookingDayFilter='all', expenseDayFilter='all';
 let sidebarOpen=false, activeNav=(typeof window!=='undefined' && NAV_ITEMS.some(([id])=>`#${id}`===window.location?.hash))?window.location.hash.slice(1):'overview';
 function setActiveNav(id) {
@@ -202,7 +202,7 @@ function render() {
           <div id="inventory-panel" class="inventory-panel"></div>
         </section>
         <section class="dashboard-group" id="pilot-ops" aria-labelledby="pilot-ops-title">
-          <div class="dashboard-group-heading"><h2 id="pilot-ops-title">Pilot operations</h2><p>Review live disruptions, draft quotes and briefings, and check travel documents.</p></div>
+          <div class="dashboard-group-heading"><h2 id="pilot-ops-title">Team tools</h2><p>Choose a task to get started.</p></div>
           <div id="ops-panel"></div>
         </section>
         <section class="dashboard-group" id="travel-toolkit" aria-labelledby="toolkit-title">

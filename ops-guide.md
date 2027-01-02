@@ -2,7 +2,13 @@
 
 # Pilot operations
 
-Open **Pilot operations** in TravelPilot. The document and briefing tools work locally. A team workspace requires a TravelPilot account and its own staff code.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:948cd6712aac3346e879889d13732cf506cb3b9af2c7357888d165c307296a71 -->
+
+Open **Team tools** and choose a task. Check documents and create briefings on this device. For flight checks, quotes, reviews, and measurements, sign in and enter your staff access code.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Staff workflow
 

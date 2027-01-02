@@ -625,3 +625,8 @@ footer{border-color:#ffffff24}footer span,footer b{color:#bce8c8}
 .ops-table { overflow-x: auto; margin-block: .5rem 1rem; }
 .ops-table table { width: 100%; border-collapse: collapse; }
 .ops-table th, .ops-table td { padding: .45rem .7rem; border-bottom: 1px solid currentColor; text-align: left; }
+
+.ops-task-picker { display: grid; gap: .4rem; max-width: 24rem; margin: .75rem 0 1.25rem; font-weight: 600; }
+.ops-task-picker select { width: 100%; padding: .65rem; border: 1px solid #52675c; border-radius: .35rem; background: #fff; color: #1b2b23; font: inherit; }
+.ops-panel [data-ops-task] > h3 { margin: 1.25rem 0 .5rem; }
+.ops-panel [data-ops-queue] > details { border-top: 1px solid #c3cec4; margin-top: 1rem; padding-top: .75rem; }
