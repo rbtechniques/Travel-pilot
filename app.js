@@ -14,7 +14,55 @@ const $ = (selector, root=document) => root.querySelector(selector);
 const phpMode=globalThis.TRAVELPILOT_PHP===true;
 const apiUrl=path=>phpMode?`./api.php?route=${encodeURIComponent(path.slice(5))}`:path;
 let accountEmail=null, accountSequence=0;
-const updateHeroImage=createHeroImageController({getHero:()=>$('.hero'),setBackground:url=>{const background=$('#destination-background');if(!background)return;if(url){background.src=url;background.hidden=false;}else{background.hidden=true;background.removeAttribute('src');}}});
+let visibleDestinationBackground=null, destinationBackgroundSequence=0, destinationBackgroundTimer=null;
+function setDestinationBackground(url,{preserve=false}={}) {
+  const layers=[$('#destination-background'),$('#destination-background-next')].filter(Boolean);
+  if(!layers.length)return;
+  if(destinationBackgroundTimer){clearTimeout(destinationBackgroundTimer);destinationBackgroundTimer=null;}
+  const sequence=++destinationBackgroundSequence;
+  if(preserve) {
+    layers.forEach(layer=>{
+      if(layer===visibleDestinationBackground){layer.hidden=false;layer.classList.add('is-visible');return;}
+      layer.onload=null;layer.onerror=null;layer.hidden=true;layer.classList.remove('is-visible');layer.removeAttribute('src');
+    });
+    return;
+  }
+  if(!url) {
+    layers.forEach(layer=>layer.classList.remove('is-visible'));
+    destinationBackgroundTimer=setTimeout(()=>{
+      if(sequence!==destinationBackgroundSequence)return;
+      layers.forEach(layer=>{layer.onload=null;layer.onerror=null;layer.hidden=true;layer.removeAttribute('src');});
+      visibleDestinationBackground=null;destinationBackgroundTimer=null;
+    },650);
+    return;
+  }
+  if(visibleDestinationBackground?.src===url) {
+    visibleDestinationBackground.hidden=false;
+    visibleDestinationBackground.classList.add('is-visible');
+    return;
+  }
+  const next=layers.find(layer=>layer!==visibleDestinationBackground) || layers[0];
+  next.hidden=false;
+  next.classList.remove('is-visible');
+  next.onload=()=>{
+    if(sequence!==destinationBackgroundSequence)return;
+    window.requestAnimationFrame(()=>{
+      if(sequence!==destinationBackgroundSequence)return;
+      const previous=visibleDestinationBackground;
+      visibleDestinationBackground=next;
+      next.classList.add('is-visible');
+      if(previous)previous.classList.remove('is-visible');
+      destinationBackgroundTimer=setTimeout(()=>{
+        if(sequence!==destinationBackgroundSequence || visibleDestinationBackground!==next)return;
+        if(previous){previous.onload=null;previous.onerror=null;previous.hidden=true;previous.removeAttribute('src');}
+        destinationBackgroundTimer=null;
+      },650);
+    });
+  };
+  next.onerror=()=>{if(sequence===destinationBackgroundSequence)setDestinationBackground(null);};
+  next.src=url;
+}
+const updateHeroImage=createHeroImageController({getHero:()=>$('.hero'),setBackground:setDestinationBackground});
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const inventoryPanel=createInventoryPanel({apiUrl,escape});
 const opsPanel=createOpsPanel({apiUrl,escape});
