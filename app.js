@@ -13,7 +13,8 @@ import { defaultTrip, buildItinerary, planItinerary, daysBetween, dateAt, minute
 const $ = (selector, root=document) => root.querySelector(selector);
 const phpMode=globalThis.TRAVELPILOT_PHP===true;
 const apiUrl=path=>phpMode?`./api.php?route=${encodeURIComponent(path.slice(5))}`:path;
-let accountEmail=null, accountSequence=0;
+let accountEmail=null, accountSequence=0, tripSelectionMode=false;
+const selectedTripIds=new Set();
 let visibleDestinationBackground=null, destinationBackgroundSequence=0, destinationBackgroundTimer=null;
 function setDestinationBackground(url,{preserve=false}={}) {
   const layers=[$('#destination-background'),$('#destination-background-next')].filter(Boolean);
@@ -574,8 +575,42 @@ function tripList() {
   if(!hasTrip)return [];
   return [{id:workspace?.activeId || 'current',trip,active:true},...(workspace?.others || []).map(entry=>({...entry,active:false}))];
 }
-function manageTrips() {
+let tripManagementEventsBound=false;
+function handleTripManagementClick(e) {
+  const checkbox=e.target.closest('[data-trip-multi-select]');
+  if(checkbox) {
+    const id=checkbox.dataset.tripMultiSelect;
+    if(selectedTripIds.has(id))selectedTripIds.delete(id);else selectedTripIds.add(id);
+    manageTrips({focusTripId:id});
+    return;
+  }
+  const action=e.target.closest('[data-action]')?.dataset.action;
+  if(action==='start-trip-selection') {
+    if(tripList().length<2)return;
+    tripSelectionMode=true;selectedTripIds.clear();manageTrips();return;
+  }
+  if(action==='cancel-trip-selection'){tripSelectionMode=false;selectedTripIds.clear();manageTrips();return;}
+  if(action==='delete-selected-trips'){confirmSelectedTripDelete();return;}
+  if(action==='cancel-selected-trip-delete'){manageTrips();return;}
+  if(e.target.closest('[data-confirm-selected-trip-delete]'))deleteSelectedTrips();
+}
+function bindTripManagementEvents() {
+  const root=$('#modal-root');
+  if(!tripManagementEventsBound && root?.addEventListener) {
+    root.addEventListener('click',storageGuard(handleTripManagementClick));
+    tripManagementEventsBound=true;
+  }
+}
+function manageTrips({focusTripId=null}={}) {
+  bindTripManagementEvents();
   const trips=tripList();
+  const selectedCount=trips.filter(entry=>selectedTripIds.has(entry.id)).length;
+  const rows=trips.map(entry=>`<div class="trip-list-item"><div><strong>${escape(entry.trip.destination || 'Untitled trip')}</strong><small>${escape(entry.trip.start)} – ${escape(entry.trip.end)}${entry.active?' · Current':''}</small></div>${tripSelectionMode?`<input class="trip-selection-checkbox" type="checkbox" data-trip-multi-select="${escape(entry.id)}" aria-label="Select ${escape(entry.trip.destination || 'trip')}" ${selectedTripIds.has(entry.id)?'checked':''}>`:entry.active?'<span class="trip-current">Current</span>':`<button class="button button-outline" data-trip-select="${escape(entry.id)}">Open</button>`}${!tripSelectionMode&&trips.length>1?`<button class="trip-delete" data-trip-delete="${escape(entry.id)}" aria-label="Delete ${escape(entry.trip.destination || 'trip')}">${icon('close',15)}</button>`:''}</div>`).join('');
+  const actions=tripSelectionMode
+    ? `<div class="modal-actions trip-selection-actions"><button class="button button-outline" data-action="cancel-trip-selection">Cancel</button><button class="button button-outline" disabled title="Summary is not available yet">Summary</button><button class="button button-primary" data-action="delete-selected-trips" ${selectedCount===0||selectedCount===trips.length?'disabled':''}>Delete trips${selectedCount?` (${selectedCount})`:''}</button></div>${selectedCount===trips.length?'<p class="form-error">Keep at least one trip on this device.</p>':''}`
+    : `<div class="modal-actions"><button class="button button-outline" data-action="close-modal">Close</button><button class="button button-outline trip-select-action" data-action="start-trip-selection" ${trips.length<2?'disabled title="Add another trip to select multiple trips"':''}>${icon('edit',15)} Select multiple trips</button><button class="button button-primary" data-action="new-trip" ${trips.length>=TRIP_LIMIT?'disabled':''}>${icon('plus',16)} New trip</button></div>${trips.length>=TRIP_LIMIT?`<p class="form-error">This device can store up to ${TRIP_LIMIT} trips.</p>`:''}`;
+  modal(tripSelectionMode?'Select multiple trips':'My trips', `<p class="modal-subtitle">Trips are stored on this device. Export a backup from each trip to move it elsewhere.</p><div class="trip-list">${rows}</div>${actions}`,{focus:!focusTripId});
+  if(focusTripId) [...(document.querySelectorAll?.('[data-trip-multi-select]') || [])].find(input=>input.dataset.tripMultiSelect===focusTripId)?.focus();
   modal('My trips', `<p class="modal-subtitle">Trips are stored on this device. Export a backup from each trip to move it elsewhere.</p><div class="trip-list">${trips.map(entry=>`<div class="trip-list-item"><div><strong>${escape(entry.trip.destination || 'Untitled trip')}</strong><small>${escape(entry.trip.start)} – ${escape(entry.trip.end)}${entry.active?' · Current':''}</small></div>${entry.active?'<span class="trip-current">Current</span>':`<button class="button button-outline" data-trip-select="${escape(entry.id)}">Open</button>`}${trips.length?`<button class="trip-delete" data-trip-delete="${escape(entry.id)}" aria-label="Delete ${escape(entry.trip.destination || 'trip')}">${icon('close',15)}</button>`:''}</div>`).join('')}</div><div class="modal-actions"><button class="button button-outline" data-action="close-modal">Close</button><button class="button button-primary" data-action="new-trip" ${trips.length>=TRIP_LIMIT?'disabled':''}>${icon('plus',16)} New trip</button></div>${trips.length>=TRIP_LIMIT?`<p class="form-error">This device can store up to ${TRIP_LIMIT} trips.</p>`:''}`);
 }
 function newTripForm() {
@@ -613,6 +648,30 @@ function deleteTrip(id) {
   if(id===workspace.activeId){const entry=workspace.others[0];const nextWorkspace={...workspace,activeId:entry.id,others:workspace.others.slice(1)};persistTrip(normalizeTrip(structuredClone(entry.trip)),nextWorkspace);resetTripSession();$('#modal-root').innerHTML='';render();return;}
   if(!workspace.others.some(item=>item.id===id))return;
   persistTrip(trip,{...workspace,others:workspace.others.filter(item=>item.id!==id)});manageTrips();
+}
+function confirmSelectedTripDelete() {
+  const count=tripList().filter(entry=>selectedTripIds.has(entry.id)).length;
+  if(!workspace || count===0 || count>=tripList().length)return;
+  modal('Delete selected trips?', `<p class="modal-subtitle">Delete ${count} selected trip${count===1?'':'s'} and all saved itineraries, bookings, and expenses from this device? This cannot be undone. Export backups first if you want to keep copies.</p><div class="modal-actions"><button class="button button-outline" data-action="cancel-selected-trip-delete">Cancel</button><button class="button button-primary" data-confirm-selected-trip-delete>Delete trips</button></div>`);
+}
+function deleteSelectedTrips() {
+  const trips=tripList(), selected=new Set(trips.filter(entry=>selectedTripIds.has(entry.id)).map(entry=>entry.id));
+  const remaining=trips.filter(entry=>!selected.has(entry.id));
+  if(!workspace || !selected.size || !remaining.length)return;
+  selectedTripIds.clear();tripSelectionMode=false;
+  const current=remaining.find(entry=>entry.active);
+  if(current) {
+    persistTrip(trip,{...workspace,others:workspace.others.filter(entry=>!selected.has(entry.id))});
+    manageTrips();
+    return;
+  }
+  const next=remaining[0];
+  const nextWorkspace={...workspace,activeId:next.id,others:remaining.slice(1).map(entry=>({id:entry.id,trip:structuredClone(entry.trip)}))};
+  persistTrip(normalizeTrip(structuredClone(next.trip)),nextWorkspace);
+  resetTripSession();
+  $('#modal-root').innerHTML='';
+  modalOpener=null;modalOpenerIdentity=null;
+  render();
 }
 
 function bookingForm(booking=null) {
@@ -727,6 +786,7 @@ async function confirmCloud() {
 function closeModal() {
   if(pendingPlan){pendingPlan.abort();pendingPlan=null;}
   pendingProposal=null;const root=$('#modal-root');if(!root.innerHTML)return;root.innerHTML='';
+  tripSelectionMode=false;selectedTripIds.clear();
   const visible=node=>node?.isConnected && !node.disabled && !node.closest?.('[inert]') && (!node.getClientRects || node.getClientRects().length) && (typeof getComputedStyle!=='function' || getComputedStyle(node).visibility!=='hidden');
   const fallback=modalOpenerIdentity && [...(document.querySelectorAll?.('[data-action], [data-edit-activity], [data-delay-activity], [data-alternative], [data-expense-edit], [data-booking-edit]') || [])].find(node=>node.dataset[modalOpenerIdentity.name]===modalOpenerIdentity.value && visible(node));
   (visible(modalOpener)?modalOpener:fallback)?.focus({preventScroll:true});
